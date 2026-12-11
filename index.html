@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>นักสำรวจโซ่อาหาร ป.5 | เกมผจญภัยวิทยาศาสตร์</title>
+  <title>นักสำรวจโซ่อาหารและสายใยอาหาร ป.5 | เกมผจญภัยวิทยาศาสตร์</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,10 +17,10 @@
     <!-- ==================== 1. หน้าเริ่มต้น ==================== -->
     <section id="start-screen" class="screen active">
       <div class="hero-card">
-        <div class="badge-pill">วิทยาศาสตร์ ป.5 • เรื่องโซ่อาหาร</div>
+        <div class="badge-pill">วิทยาศาสตร์ ป.5 • โซ่อาหาร &amp; สายใยอาหาร (5 ด่าน)</div>
         <h1 class="game-title">🌿 นักสำรวจโซ่อาหาร</h1>
         <p class="game-subtitle">
-          ออกผจญภัยเก็บสิ่งมีชีวิตในระบบนิเวศต่าง ๆ แล้วนำมาเรียงลำดับโซ่อาหารให้ถูกต้อง!
+          ออกผจญภัยเก็บสิ่งมีชีวิต หลบศัตรูและตัวหลอก แล้วนำมาเรียงโซ่อาหาร เชื่อมสายใยอาหาร และตอบคำถามชวนคิด!
         </p>
 
         <div class="how-to-grid">
@@ -28,35 +28,55 @@
             <span class="how-icon">🏃</span>
             <div>
               <strong>1. ผจญภัยเก็บสิ่งมีชีวิต</strong>
-              <p>ใช้ปุ่มลูกศร / WASD หรือปุ่มบนหน้าจอ เดินกระโดดเก็บสิ่งมีชีวิตและหลบสิ่งกีดขวาง</p>
+              <p>เดินกระโดดเก็บเฉพาะสิ่งมีชีวิตในระบบนิเวศนั้น หลบศัตรูเคลื่อนที่และ<em>ตัวหลอก</em></p>
             </div>
           </div>
           <div class="how-item">
             <span class="how-icon">🔗</span>
             <div>
-              <strong>2. เรียงลำดับโซ่อาหาร</strong>
-              <p>ลากวางสิ่งมีชีวิตจาก <em>ผู้ผลิต</em> ไปยัง <em>ผู้บริโภค</em> ตามลำดับการถ่ายทอดพลังงาน</p>
+              <strong>2. เรียงโซ่ &amp; โยงสายใยอาหาร</strong>
+              <p>เรียงลำดับพลังงานจาก ☀️ → ผู้ผลิต → ผู้บริโภค → ผู้ย่อยสลาย พร้อมด่านสายใยอาหาร</p>
             </div>
           </div>
           <div class="how-item">
-            <span class="how-icon">📊</span>
+            <span class="how-icon">🧠</span>
             <div>
-              <strong>3. บันทึกคะแนนอัตโนมัติ</strong>
-              <p>เล่นครบ 4 ด่าน ระบบจะส่งคะแนนเข้า Google Sheets และแสดงอันดับคะแนน</p>
+              <strong>3. คำถามวิเคราะห์ &amp; บันทึกคะแนน</strong>
+              <p>ตอบคำถามโบนัสเรื่องประเภทผู้บริโภค/ผลกระทบ แล้วส่งคะแนนเข้า Google Sheets</p>
             </div>
           </div>
         </div>
 
         <form id="player-form" class="player-form">
+          <div class="mode-switch">
+            <label class="mode-option">
+              <input type="radio" name="play-mode" value="solo" checked />
+              <span>👤 เล่นเดี่ยว</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="play-mode" value="team" />
+              <span>👥 โหมดทีม (แข่งเป็นกลุ่มในห้องเรียน)</span>
+            </label>
+          </div>
+
           <div class="form-row">
             <div class="form-group flex-2">
-              <label for="student-name">ชื่อ - นามสกุล <span class="req">*</span></label>
+              <label for="student-name" id="label-student-name">ชื่อ - นามสกุล <span class="req">*</span></label>
               <input
                 type="text"
                 id="student-name"
                 placeholder="เช่น ด.ช.รักเรียน วิทยาดี"
                 required
                 maxlength="60"
+              />
+            </div>
+            <div class="form-group hidden" id="team-name-group">
+              <label for="team-name">ชื่อทีม <span class="req">*</span></label>
+              <input
+                type="text"
+                id="team-name"
+                placeholder="เช่น ทีมอินทรีแดง"
+                maxlength="30"
               />
             </div>
             <div class="form-group">
@@ -84,10 +104,13 @@
 
           <div class="start-actions">
             <button type="submit" class="btn btn-primary btn-lg">
-              🚀 เริ่มผจญภัย (4 ด่าน)
+              🚀 เริ่มผจญภัย (5 ด่าน)
             </button>
             <button type="button" id="btn-open-leaderboard" class="btn btn-secondary">
               🏆 กระดานคะแนน
+            </button>
+            <button type="button" id="btn-toggle-sound-start" class="btn btn-ghost">
+              🔊 เสียง: เปิด
             </button>
             <button type="button" id="btn-open-settings" class="btn btn-ghost" title="ตั้งค่า Google Sheets">
               ⚙️ ตั้งค่า Sheets
@@ -103,7 +126,7 @@
     <section id="adventure-screen" class="screen">
       <header class="hud-bar">
         <div class="hud-left">
-          <span id="hud-level-badge" class="level-badge">ด่าน 1/4</span>
+          <span id="hud-level-badge" class="level-badge">ด่าน 1/5</span>
           <div>
             <div id="hud-level-name" class="hud-title">ด่านที่ 1: ทุ่งนาแสนสุข</div>
             <div id="hud-level-sub" class="hud-sub">เก็บสิ่งมีชีวิตให้ครบ</div>
@@ -126,6 +149,9 @@
             <span>⏱️</span>
             <strong id="hud-time">00:00</strong>
           </div>
+          <button type="button" id="btn-toggle-sound-hud" class="sound-chip" title="เปิด/ปิดเสียง">
+            🔊
+          </button>
         </div>
       </header>
 
@@ -153,11 +179,11 @@
       <div class="sorting-card">
         <div class="sorting-header">
           <div>
-            <span id="sort-level-badge" class="level-badge">ด่าน 1/4</span>
+            <span id="sort-level-badge" class="level-badge">ด่าน 1/5</span>
             <h2 id="sort-title">เรียงลำดับโซ่อาหารให้ถูกต้อง</h2>
             <p class="sort-desc">
-              ลากการ์ดสิ่งมีชีวิตด้านล่างไปวางในช่อง (หรือคลิกการ์ดแล้วคลิกช่อง)
-              โดยหัวลูกศร <strong>→</strong> หมายถึง <em>"ถูกกินโดย / ถ่ายทอดพลังงานไปสู่"</em>
+              ลากการ์ดสิ่งมีชีวิตไปวางในช่อง (หรือคลิกการ์ดแล้วคลิกช่อง)
+              โดยหัวลูกศร <strong>→</strong> แสดง <em>"ทิศทางการถ่ายทอดพลังงาน (ผู้ถูกกิน → ผู้กิน)"</em>
             </p>
           </div>
           <div class="stat-chip">
@@ -166,17 +192,29 @@
           </div>
         </div>
 
+        <div class="energy-banner">
+          ☀️ <strong>ดวงอาทิตย์</strong> เป็นแหล่งพลังงานเริ่มต้นของสิ่งมีชีวิต → พืช (ผู้ผลิต) สังเคราะห์ด้วยแสง → ถ่ายทอดพลังงานไปยังผู้บริโภคตามหัวลูกศร
+        </div>
+
         <div class="pool-section">
           <div class="section-label">🎒 สิ่งมีชีวิตที่คุณเก็บมาได้</div>
           <div id="card-pool" class="card-pool"></div>
         </div>
 
         <div class="slots-section">
-          <div class="section-label">🔗 ลำดับโซ่อาหาร (ผู้ผลิต → ผู้บริโภค)</div>
+          <div class="section-label">🔗 ลำดับการถ่ายทอดพลังงานในโซ่อาหาร</div>
           <div id="chain-slots" class="chain-slots"></div>
         </div>
 
         <div id="sort-feedback" class="feedback-box hidden"></div>
+
+        <!-- คำถามโบนัสวิเคราะห์ -->
+        <div id="bonus-quiz-box" class="quiz-box hidden">
+          <div class="quiz-badge">🧠 คำถามโบนัสชวนคิด (+50 คะแนน)</div>
+          <p id="quiz-question" class="quiz-question"></p>
+          <div id="quiz-options" class="quiz-options"></div>
+          <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+        </div>
 
         <div class="sorting-actions">
           <button type="button" id="btn-clear-slots" class="btn btn-ghost">
@@ -192,7 +230,64 @@
       </div>
     </section>
 
-    <!-- ==================== 4. หน้าสรุปผลคะแนน ==================== -->
+    <!-- ==================== 4. หน้าสายใยอาหาร (ด่าน 5) ==================== -->
+    <section id="web-screen" class="screen">
+      <div class="sorting-card">
+        <div class="sorting-header">
+          <div>
+            <span id="web-level-badge" class="level-badge">ด่าน 5/5 • สายใยอาหาร</span>
+            <h2 id="web-title">เชื่อมลูกศรสร้าง 'สายใยอาหาร (Food Web)'</h2>
+            <p class="sort-desc">
+              คลิกที่ <strong>ผู้ถูกกิน</strong> ก่อน แล้วคลิกที่ <strong>ผู้กิน</strong> เพื่อลากลูกศรถ่ายทอดพลังงาน
+              (ต้องเชื่อมให้ครบ <strong><span id="web-target-count">5</span> เส้น</strong> • คลิกเส้นลูกศรเพื่อลบออกได้)
+            </p>
+          </div>
+          <div class="stat-chip">
+            <span>เส้นที่เชื่อมแล้ว:</span>
+            <strong id="web-link-count">0/5</strong>
+          </div>
+        </div>
+
+        <div id="web-board" class="web-board">
+          <svg id="web-svg" class="web-svg" viewBox="0 0 800 380" preserveAspectRatio="none">
+            <defs>
+              <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#16a34a" />
+              </marker>
+              <marker id="arrowhead-wrong" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#dc2626" />
+              </marker>
+            </defs>
+            <g id="web-arrows-layer"></g>
+          </svg>
+          <div id="web-nodes-layer" class="web-nodes-layer"></div>
+        </div>
+
+        <div id="web-feedback" class="feedback-box hidden"></div>
+
+        <!-- คำถามโบนัสสำหรับด่านสายใยอาหาร -->
+        <div id="web-quiz-box" class="quiz-box hidden">
+          <div class="quiz-badge">🧠 คำถามโบนัสสายใยอาหาร (+50 คะแนน)</div>
+          <p id="web-quiz-question" class="quiz-question"></p>
+          <div id="web-quiz-options" class="quiz-options"></div>
+          <div id="web-quiz-feedback" class="quiz-feedback hidden"></div>
+        </div>
+
+        <div class="sorting-actions">
+          <button type="button" id="btn-clear-web" class="btn btn-ghost">
+            🔄 ล้างเส้นทั้งหมด
+          </button>
+          <button type="button" id="btn-check-web" class="btn btn-primary">
+            ✅ ตรวจสายใยอาหาร
+          </button>
+          <button type="button" id="btn-finish-web" class="btn btn-success hidden">
+            🏆 ดูสรุปผลคะแนน
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. หน้าสรุปผลคะแนน ==================== -->
     <section id="summary-screen" class="screen">
       <div class="summary-card">
         <div id="summary-emoji" class="summary-emoji">🏆</div>
@@ -206,7 +301,7 @@
           </div>
           <div class="summary-stat">
             <span class="label">ด่านที่ผ่าน</span>
-            <strong id="sum-levels">0 / 4</strong>
+            <strong id="sum-levels">0 / 5</strong>
           </div>
           <div class="summary-stat">
             <span class="label">ความแม่นยำ</span>
@@ -250,7 +345,7 @@
           <thead>
             <tr>
               <th>#</th>
-              <th>ชื่อ - นามสกุล</th>
+              <th>ชื่อ / ทีม</th>
               <th>ชั้น</th>
               <th>คะแนน</th>
               <th>ด่าน</th>
@@ -275,7 +370,6 @@
       </div>
       <p class="modal-note">
         วางลิงก์ Web App URL จาก Google Apps Script เพื่อบันทึกคะแนนนักเรียนลง Google Sheets แบบออนไลน์
-        (หากเว้นว่าง ระบบจะบันทึกคะแนนไว้ในเครื่องเบราว์เซอร์นี้แทน)
       </p>
       <div class="form-group">
         <label for="input-script-url">Google Apps Script Web App URL</label>
