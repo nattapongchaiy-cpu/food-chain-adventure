@@ -3,6 +3,39 @@
 
   const STORAGE_URL_KEY = "foodchain_sheets_url";
   const STORAGE_SCORES_KEY = "foodchain_local_scores";
+  const STORAGE_QUEUE_KEY = "foodchain_offline_queue";
+  const STORAGE_ROSTER_KEY = "foodchain_rosters";
+
+  // ==================== Pre-test / Post-test Questions ====================
+  const ASSESSMENT_QUESTIONS = [
+    {
+      id: "q1",
+      question: "1. ในโซ่อาหาร 'ต้นข้าว → ตั๊กแตน → กบ → งู' หัวลูกศร (→) มีความหมายว่าอย่างไร?",
+      options: [
+        { text: "การถ่ายทอดพลังงานจากสิ่งมีชีวิตที่ถูกกินไปยังผู้กิน", correct: true },
+        { text: "สิ่งมีชีวิตด้านซ้ายเป็นฝ่ายไล่กินสิ่งมีชีวิตด้านขวา", correct: false },
+        { text: "ลำดับขนาดตัวของสัตว์จากใหญ่ไปเล็ก", correct: false }
+      ]
+    },
+    {
+      id: "q2",
+      question: "2. สิ่งมีชีวิตกลุ่มใดที่สามารถสร้างอาหารเองได้ด้วยกระบวนการสังเคราะห์ด้วยแสง (ผู้ผลิต)?",
+      options: [
+        { text: "พืชสีเขียวและสาหร่าย", correct: true },
+        { text: "เห็ด รา และแบคทีเรีย", correct: false },
+        { text: "สัตว์กินพืช เช่น กระต่ายและวัว", correct: false }
+      ]
+    },
+    {
+      id: "q3",
+      question: "3. 'สายใยอาหาร (Food Web)' แตกต่างจาก 'โซ่อาหาร (Food Chain)' อย่างไร?",
+      options: [
+        { text: "สายใยอาหารเกิดจากโซ่อาหารหลายสายเชื่อมโยงกัน ทำให้ผู้บริโภคมีแหล่งอาหารมากกว่า 1 ชนิด", correct: true },
+        { text: "สายใยอาหารไม่มีผู้ผลิต แต่โซ่อาหารมีผู้ผลิต", correct: false },
+        { text: "สายใยอาหารพบได้เฉพาะในทะเลเท่านั้น", correct: false }
+      ]
+    }
+  ];
 
   // ==================== Web Audio SFX ====================
   const SFX = {
@@ -35,35 +68,39 @@
       osc.start(now);
       osc.stop(now + dur);
     },
-    jump() {
-      this.tone(280, 0.14, "triangle", 0.12, 540);
-    },
+    jump() { this.tone(280, 0.14, "triangle", 0.12, 540); },
     collect() {
       this.tone(520, 0.1, "sine", 0.15, 780);
       setTimeout(() => this.tone(880, 0.12, "sine", 0.14), 70);
     },
-    hurt() {
-      this.tone(220, 0.22, "sawtooth", 0.12, 95);
-    },
-    error() {
-      this.tone(260, 0.16, "square", 0.09, 180);
-    },
+    hurt() { this.tone(220, 0.22, "sawtooth", 0.12, 95); },
+    error() { this.tone(260, 0.16, "square", 0.09, 180); },
     success() {
       this.tone(523, 0.12, "triangle", 0.15);
       setTimeout(() => this.tone(659, 0.12, "triangle", 0.15), 110);
       setTimeout(() => this.tone(784, 0.2, "triangle", 0.16), 220);
     },
     win() {
-      const notes = [523, 659, 784, 1046];
-      notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.18, "triangle", 0.16), i * 110));
+      [523, 659, 784, 1046].forEach((n, i) =>
+        setTimeout(() => this.tone(n, 0.18, "triangle", 0.16), i * 110)
+      );
     }
   };
 
   // ==================== State ====================
   const state = {
     playerInfo: { mode: "solo", name: "", team: "", classroom: "", number: "" },
+    enablePrePost: true,
+    preScore: null,
+    postScore: null,
+    assessPhase: "pre",
+    assessAnswers: {},
+    pendingCompletedAll: false,
+
     activeLevels: [],
     levelIndex: 0,
+    levelStartMs: 0,
+    levelStats: [],
     score: 0,
     hearts: window.GAME_CONFIG.MAX_HEARTS || 3,
     levelsCleared: 0,
@@ -73,8 +110,9 @@
     elapsedSec: 0,
     timerId: null,
     lastPayload: null,
+    isSyncing: false,
 
-    // Adventure physics state
+    // Adventure physics
     animFrameId: null,
     lastFrameTime: 0,
     keys: { left: false, right: false, jump: false },
@@ -85,19 +123,23 @@
     cameraX: 0,
     transitioning: false,
 
-    // Sorting state
+    // Sorting
     selectedCardId: null,
     slotAssignments: [],
 
-    // Food web state (Level 5)
+    // Food web
     webSelectedFrom: null,
     webUserLinks: [],
-    webWrongSet: new Set()
+    webWrongSet: new Set(),
+
+    // Teacher dashboard cache
+    teacherRows: []
   };
 
   // ==================== DOM References ====================
   const screens = {
     start: document.getElementById("start-screen"),
+    assessment: document.getElementById("assessment-screen"),
     adventure: document.getElementById("adventure-screen"),
     sorting: document.getElementById("sorting-screen"),
     web: document.getElementById("web-screen"),
@@ -106,15 +148,28 @@
 
   const els = {
     playerForm: document.getElementById("player-form"),
+    rosterClassSelect: document.getElementById("roster-class-select"),
+    rosterStudentSelect: document.getElementById("roster-student-select"),
     studentName: document.getElementById("student-name"),
     labelStudentName: document.getElementById("label-student-name"),
     teamNameGroup: document.getElementById("team-name-group"),
     teamName: document.getElementById("team-name"),
     studentClass: document.getElementById("student-class"),
     studentNo: document.getElementById("student-no"),
+    chkEnablePrePost: document.getElementById("chk-enable-prepost"),
     connectionPill: document.getElementById("sheets-connection-pill"),
+    offlineQueuePill: document.getElementById("offline-queue-pill"),
+    networkStatusPill: document.getElementById("network-status-pill"),
     btnSoundStart: document.getElementById("btn-toggle-sound-start"),
     btnSoundHud: document.getElementById("btn-toggle-sound-hud"),
+
+    assessBadge: document.getElementById("assess-badge"),
+    assessTitle: document.getElementById("assess-title"),
+    assessDesc: document.getElementById("assess-desc"),
+    assessProgress: document.getElementById("assess-progress"),
+    assessContainer: document.getElementById("assess-questions-container"),
+    assessError: document.getElementById("assess-error"),
+    btnSubmitAssess: document.getElementById("btn-submit-assessment"),
 
     hudLevelBadge: document.getElementById("hud-level-badge"),
     hudLevelName: document.getElementById("hud-level-name"),
@@ -163,39 +218,144 @@
     summaryEmoji: document.getElementById("summary-emoji"),
     summaryHeading: document.getElementById("summary-heading"),
     summaryPlayerInfo: document.getElementById("summary-player-info"),
+    reportBadges: document.getElementById("report-badges"),
     sumScore: document.getElementById("sum-score"),
     sumLevels: document.getElementById("sum-levels"),
-    sumAccuracy: document.getElementById("sum-accuracy"),
-    sumTime: document.getElementById("sum-time"),
+    sumPrePost: document.getElementById("sum-prepost"),
+    sumAccTime: document.getElementById("sum-acc-time"),
+    reportLevelTbody: document.getElementById("report-level-tbody"),
     syncStatusBox: document.getElementById("sync-status-box"),
     btnRetrySync: document.getElementById("btn-retry-sync"),
+    btnPrintReport: document.getElementById("btn-print-report"),
     btnPlayAgain: document.getElementById("btn-play-again"),
 
     leaderboardModal: document.getElementById("leaderboard-modal"),
     leaderboardBody: document.getElementById("leaderboard-body"),
     leaderboardSourceNote: document.getElementById("leaderboard-source-note"),
+
+    teacherModal: document.getElementById("teacher-modal"),
+    teacherSourceNote: document.getElementById("teacher-source-note"),
+    teacherClassFilter: document.getElementById("teacher-class-filter"),
+    tCount: document.getElementById("t-count"),
+    tAvgScore: document.getElementById("t-avg-score"),
+    tPrePost: document.getElementById("t-prepost"),
+    tHardest: document.getElementById("t-hardest"),
+    teacherLevelBars: document.getElementById("teacher-level-bars"),
+    teacherStudentTbody: document.getElementById("teacher-student-tbody"),
+
     settingsModal: document.getElementById("settings-modal"),
     inputScriptUrl: document.getElementById("input-script-url"),
+    inputRosters: document.getElementById("input-rosters"),
     btnSaveSettings: document.getElementById("btn-save-settings")
   };
 
   const ctx = els.canvas.getContext("2d");
 
-  // ==================== Helpers ====================
+  // ==================== Config, Rosters & Network Helpers ====================
   function getScriptUrl() {
     const saved = localStorage.getItem(STORAGE_URL_KEY);
     if (saved && saved.trim()) return saved.trim();
     return (window.GAME_CONFIG.APPS_SCRIPT_URL || "").trim();
   }
 
+  function getRosters() {
+    try {
+      const saved = localStorage.getItem(STORAGE_ROSTER_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch (_) {}
+    return window.GAME_CONFIG.CLASS_ROSTERS || {};
+  }
+
+  function populateRosterDropdowns() {
+    const rosters = getRosters();
+    const rooms = Object.keys(rosters);
+
+    els.rosterClassSelect.innerHTML = "";
+    const defRoom = document.createElement("option");
+    defRoom.value = "";
+    defRoom.textContent = "-- เลือกห้อง หรือพิมพ์เอง --";
+    els.rosterClassSelect.appendChild(defRoom);
+
+    rooms.forEach((room) => {
+      const opt = document.createElement("option");
+      opt.value = room;
+      opt.textContent = room;
+      els.rosterClassSelect.appendChild(opt);
+    });
+
+    populateStudentSelect("");
+  }
+
+  function populateStudentSelect(room) {
+    const rosters = getRosters();
+    const list = room && Array.isArray(rosters[room]) ? rosters[room] : [];
+
+    els.rosterStudentSelect.innerHTML = "";
+    const customOpt = document.createElement("option");
+    customOpt.value = "";
+    customOpt.textContent = list.length ? "-- เลือกชื่อนักเรียน (หรือพิมพ์เอง) --" : "-- พิมพ์ชื่อเองด้านล่าง --";
+    els.rosterStudentSelect.appendChild(customOpt);
+
+    list.forEach((st) => {
+      const opt = document.createElement("option");
+      opt.value = JSON.stringify(st);
+      opt.textContent = `เลขที่ ${st.no} — ${st.name}`;
+      els.rosterStudentSelect.appendChild(opt);
+    });
+  }
+
+  function updateNetworkAndQueueUI() {
+    const online = navigator.onLine;
+    els.networkStatusPill.textContent = online ? "🟢 ออนไลน์ (พร้อมใช้งานออฟไลน์ PWA)" : "🟡 ออฟไลน์ (เล่นได้ปกติ)";
+    els.networkStatusPill.classList.toggle("offline", !online);
+
+    const queue = getOfflineQueue();
+    if (queue.length > 0) {
+      els.offlineQueuePill.textContent = `⏳ มีคะแนนค้างส่งออฟไลน์ ${queue.length} รายการ (จะส่งอัตโนมัติเมื่อต่อเน็ต)`;
+      els.offlineQueuePill.classList.remove("hidden");
+    } else {
+      els.offlineQueuePill.classList.add("hidden");
+    }
+  }
+
+  function getOfflineQueue() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_QUEUE_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function enqueueOfflineScore(payload) {
+    const queue = getOfflineQueue();
+    if (!queue.some((q) => q.sessionId === payload.sessionId)) {
+      queue.push(payload);
+      localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(queue));
+    }
+    updateNetworkAndQueueUI();
+  }
+
+  async function flushOfflineQueue() {
+    if (!navigator.onLine) return;
+    const url = getScriptUrl();
+    if (!url) return;
+    const queue = getOfflineQueue();
+    if (queue.length === 0) return;
+
+    const remaining = [];
+    for (const item of queue) {
+      const ok = await postScoreToEndpoint(url, item);
+      if (!ok) remaining.push(item);
+    }
+    localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(remaining));
+    updateNetworkAndQueueUI();
+  }
+
   function updateConnectionPill() {
     const url = getScriptUrl();
-    if (url) {
-      els.connectionPill.textContent = "🟢 เชื่อมต่อ Google Sheets พร้อมบันทึกคะแนนออนไลน์แล้ว";
-    } else {
-      els.connectionPill.textContent =
-        "🟡 โหมดบันทึกคะแนนในเครื่อง (กดปุ่ม '⚙️ ตั้งค่า Sheets' เพื่อเชื่อมต่อ)";
-    }
+    els.connectionPill.textContent = url
+      ? "🟢 เชื่อมต่อ Google Sheets พร้อมบันทึกคะแนนและสถิติรายด่านออนไลน์แล้ว"
+      : "🟡 โหมดบันทึกคะแนนในเครื่อง (กดปุ่ม '⚙️ ตั้งค่า' เพื่อเชื่อมต่อ Google Sheets)";
   }
 
   function updateSoundButtons() {
@@ -206,6 +366,7 @@
   function showScreen(name) {
     Object.values(screens).forEach((s) => s.classList.remove("active"));
     screens[name].classList.add("active");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function formatTime(totalSec) {
@@ -234,14 +395,16 @@
     return state.activeLevels[state.levelIndex];
   }
 
+  function currentStat() {
+    return state.levelStats[state.levelIndex];
+  }
+
   let toastTimer = null;
   function showToast(msg) {
     els.adventureToast.textContent = msg;
     els.adventureToast.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      els.adventureToast.classList.add("hidden");
-    }, 2100);
+    toastTimer = setTimeout(() => els.adventureToast.classList.add("hidden"), 2100);
   }
 
   function startGlobalTimer() {
@@ -262,9 +425,88 @@
     }
   }
 
+  // ==================== Pre-test / Post-test ====================
+  function openAssessment(phase) {
+    state.assessPhase = phase;
+    state.assessAnswers = {};
+    els.assessError.classList.add("hidden");
+
+    if (phase === "pre") {
+      els.assessBadge.textContent = "📝 แบบทดสอบก่อนเรียน (Pre-test)";
+      els.assessTitle.textContent = "วัดความรู้ก่อนออกผจญภัย (3 ข้อ)";
+      els.assessDesc.textContent = "ตอบตามความเข้าใจของนักเรียน เพื่อวัดพัฒนาการหลังเล่นเกมครับ";
+      els.btnSubmitAssess.textContent = "🚀 ส่งคำตอบและเริ่มด่านที่ 1";
+    } else {
+      els.assessBadge.textContent = "📝 แบบทดสอบหลังเรียน (Post-test)";
+      els.assessTitle.textContent = "วัดความรู้หลังจบการผจญภัย (3 ข้อ)";
+      els.assessDesc.textContent = "มาดูกันว่าหลังเล่นเกมแล้ว นักเรียนเข้าใจเรื่องโซ่อาหารและสายใยอาหารมากขึ้นแค่ไหน!";
+      els.btnSubmitAssess.textContent = "🏆 ส่งคำตอบและดูใบรายงานผล";
+    }
+
+    els.assessProgress.textContent = `0/${ASSESSMENT_QUESTIONS.length}`;
+    els.assessContainer.innerHTML = "";
+
+    ASSESSMENT_QUESTIONS.forEach((q) => {
+      const card = document.createElement("div");
+      card.className = "assess-card";
+
+      const p = document.createElement("p");
+      p.className = "assess-q";
+      p.textContent = q.question;
+      card.appendChild(p);
+
+      const optsWrap = document.createElement("div");
+      optsWrap.className = "assess-opts";
+
+      shuffleArray(q.options).forEach((opt) => {
+        const lbl = document.createElement("label");
+        lbl.className = "assess-opt-label";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = `assess_${q.id}`;
+        radio.addEventListener("change", () => {
+          state.assessAnswers[q.id] = opt.correct;
+          els.assessProgress.textContent = `${Object.keys(state.assessAnswers).length}/${ASSESSMENT_QUESTIONS.length}`;
+          els.assessError.classList.add("hidden");
+        });
+        const span = document.createElement("span");
+        span.textContent = opt.text;
+        lbl.appendChild(radio);
+        lbl.appendChild(span);
+        optsWrap.appendChild(lbl);
+      });
+
+      card.appendChild(optsWrap);
+      els.assessContainer.appendChild(card);
+    });
+
+    showScreen("assessment");
+  }
+
+  function submitAssessment() {
+    if (Object.keys(state.assessAnswers).length < ASSESSMENT_QUESTIONS.length) {
+      SFX.error();
+      els.assessError.classList.remove("hidden");
+      return;
+    }
+
+    const correctCount = Object.values(state.assessAnswers).filter(Boolean).length;
+    SFX.success();
+
+    if (state.assessPhase === "pre") {
+      state.preScore = correctCount;
+      startGlobalTimer();
+      startLevel(0);
+    } else {
+      state.postScore = correctCount;
+      finalizeSummaryAndSync(state.pendingCompletedAll);
+    }
+  }
+
   // ==================== Adventure Phase ====================
   function startLevel(index) {
     state.levelIndex = index;
+    state.levelStartMs = Date.now();
     const level = currentLevel();
     state.hearts = window.GAME_CONFIG.MAX_HEARTS || 3;
     state.collectedIds = new Set();
@@ -282,9 +524,7 @@
       invuln: 0,
       walkPhase: 0
     };
-    state.activeEnemies = (level.enemies || []).map((en) =>
-      Object.assign({ dir: 1 }, en)
-    );
+    state.activeEnemies = (level.enemies || []).map((en) => Object.assign({ dir: 1 }, en));
     state.cameraX = 0;
     state.keys = { left: false, right: false, jump: false };
 
@@ -311,7 +551,7 @@
     if (state.collectedIds.size === 0) {
       const span = document.createElement("span");
       span.style.color = "#64748b";
-      span.style.fontSize = "0.88rem";
+      span.style.fontSize = "0.86rem";
       span.textContent = "ยังไม่มี — เดินเก็บในฉากได้เลย!";
       els.collectedBadges.appendChild(span);
     } else {
@@ -335,17 +575,17 @@
     showToast(reasonText);
     if (state.hearts <= 0) {
       cancelAnimationFrame(state.animFrameId);
-      finishGame(false);
+      const st = currentStat();
+      if (st) st.timeSec += Math.max(1, Math.round((Date.now() - state.levelStartMs) / 1000));
+      beginFinishFlow(false);
     }
   }
 
   function gameLoop(now) {
     const dt = Math.min(0.05, (now - state.lastFrameTime) / 1000);
     state.lastFrameTime = now;
-
     updatePhysics(dt);
     renderAdventure(now);
-
     if (screens.adventure.classList.contains("active")) {
       state.animFrameId = requestAnimationFrame(gameLoop);
     }
@@ -400,22 +640,14 @@
     const targetCamX = p.x + p.w / 2 - els.canvas.width / 2;
     state.cameraX = Math.max(0, Math.min(level.worldWidth - els.canvas.width, targetCamX));
 
-    // Update patrolling enemies
     for (const en of state.activeEnemies) {
       en.x += en.dir * en.speed * dt;
-      if (en.x <= en.minX) {
-        en.x = en.minX;
-        en.dir = 1;
-      } else if (en.x >= en.maxX) {
-        en.x = en.maxX;
-        en.dir = -1;
-      }
+      if (en.x <= en.minX) { en.x = en.minX; en.dir = 1; }
+      else if (en.x >= en.maxX) { en.x = en.maxX; en.dir = -1; }
       if (p.invuln <= 0) {
         const hit =
-          p.x + 6 < en.x + en.w - 4 &&
-          p.x + p.w - 6 > en.x + 4 &&
-          p.y + 6 < en.y + en.h &&
-          p.y + p.h > en.y + 4;
+          p.x + 6 < en.x + en.w - 4 && p.x + p.w - 6 > en.x + 4 &&
+          p.y + 6 < en.y + en.h && p.y + p.h > en.y + 4;
         if (hit) {
           hurtPlayer(`โอ๊ะ! โดน${en.label}ชน (-1 หัวใจ)`);
           return;
@@ -423,14 +655,11 @@
       }
     }
 
-    // Static hazards
     if (p.invuln <= 0) {
       for (const hz of level.hazards || []) {
         const hit =
-          p.x + 6 < hz.x + hz.w - 4 &&
-          p.x + p.w - 6 > hz.x + 4 &&
-          p.y + 6 < hz.y + hz.h &&
-          p.y + p.h > hz.y + 4;
+          p.x + 6 < hz.x + hz.w - 4 && p.x + p.w - 6 > hz.x + 4 &&
+          p.y + 6 < hz.y + hz.h && p.y + p.h > hz.y + 4;
         if (hit) {
           hurtPlayer(`โอ๊ะ! ชน${hz.label} (-1 หัวใจ)`);
           return;
@@ -438,7 +667,6 @@
       }
     }
 
-    // Decoys (wrong ecosystem organisms)
     const cx = p.x + p.w / 2;
     const cy = p.y + p.h / 2;
     for (const dec of level.decoys || []) {
@@ -446,12 +674,13 @@
       if (Math.hypot(cx - dec.x, cy - dec.y) < 40) {
         state.dismissedDecoys.add(dec.id);
         state.score = Math.max(0, state.score - 20);
+        const st = currentStat();
+        if (st) st.wrongAttempts += 1;
         hurtPlayer(`❌ ตัวหลอก! ${dec.emoji} ${dec.reason} (-1 หัวใจ)`);
         return;
       }
     }
 
-    // Target collectibles
     if (!state.transitioning) {
       for (const org of level.organisms) {
         if (state.collectedIds.has(org.id)) continue;
@@ -471,11 +700,8 @@
             );
             setTimeout(() => {
               cancelAnimationFrame(state.animFrameId);
-              if (level.type === "web") {
-                openFoodWebPhase();
-              } else {
-                openSortingPhase();
-              }
+              if (level.type === "web") openFoodWebPhase();
+              else openSortingPhase();
             }, 950);
           }
         }
@@ -495,13 +721,11 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Sun in top-right
     ctx.fillStyle = "#fde047";
     ctx.beginPath();
     ctx.arc(w - 75, 68, 30, 0, Math.PI * 2);
     ctx.fill();
 
-    // Parallax clouds
     ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
     for (let i = 0; i < 6; i++) {
       const cx = ((i * 290 - state.cameraX * 0.25) % (w + 220)) - 100;
@@ -516,7 +740,6 @@
     ctx.save();
     ctx.translate(-state.cameraX, 0);
 
-    // Platforms & ground
     for (const plat of level.platforms) {
       if (plat.isGround) {
         ctx.fillStyle = t.groundBody;
@@ -534,7 +757,6 @@
       }
     }
 
-    // Hazards
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const hz of level.hazards || []) {
@@ -542,7 +764,6 @@
       ctx.fillText(hz.emoji, hz.x + hz.w / 2, hz.y + hz.h / 2);
     }
 
-    // Moving enemies
     for (const en of state.activeEnemies) {
       ctx.save();
       ctx.translate(en.x + en.w / 2, en.y + en.h / 2);
@@ -552,7 +773,6 @@
       ctx.restore();
     }
 
-    // Decoys (look like orbs, subtly dashed red-orange ring to hint caution)
     for (const dec of level.decoys || []) {
       if (state.dismissedDecoys.has(dec.id)) continue;
       const bob = Math.sin(now / 260 + dec.x) * 5;
@@ -563,20 +783,16 @@
       ctx.arc(dec.x, dec.y + bob, 26, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
       ctx.font = "28px sans-serif";
       ctx.fillText(dec.emoji, dec.x, dec.y + bob + 1);
-
       ctx.font = "bold 13px Prompt, sans-serif";
       ctx.fillStyle = "#0f172a";
       ctx.fillText(dec.name, dec.x, dec.y + bob + 38);
     }
 
-    // Collectible organisms
     for (const org of level.organisms) {
       if (state.collectedIds.has(org.id)) continue;
       const bob = Math.sin(now / 260 + org.x) * 5;
-
       ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
       ctx.strokeStyle = t.accent;
       ctx.lineWidth = 3;
@@ -584,21 +800,15 @@
       ctx.arc(org.x, org.y + bob, 26, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
       ctx.font = "28px sans-serif";
       ctx.fillText(org.emoji, org.x, org.y + bob + 1);
-
       ctx.font = "bold 13px Prompt, sans-serif";
       ctx.fillStyle = "#0f172a";
       ctx.fillText(org.name, org.x, org.y + bob + 38);
     }
 
-    // Explorer player
     const p = state.player;
-    if (p.invuln <= 0 || Math.floor(now / 100) % 2 === 0) {
-      drawExplorer(p);
-    }
-
+    if (p.invuln <= 0 || Math.floor(now / 100) % 2 === 0) drawExplorer(p);
     ctx.restore();
   }
 
@@ -606,33 +816,27 @@
     const cx = p.x + p.w / 2;
     ctx.save();
     ctx.translate(cx, p.y);
-
     const legSwing = p.vx !== 0 && p.onGround ? Math.sin(p.walkPhase) * 5 : 0;
     ctx.fillStyle = "#1e3a8a";
     ctx.fillRect(-10, 34, 7, 14 + legSwing * 0.4);
     ctx.fillRect(3, 34, 7, 14 - legSwing * 0.4);
-
     ctx.fillStyle = "#16a34a";
     ctx.beginPath();
     ctx.roundRect(-13, 16, 26, 20, 6);
     ctx.fill();
-
     ctx.fillStyle = "#fde68a";
     ctx.beginPath();
     ctx.arc(0, 10, 12, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = "#b45309";
     ctx.fillRect(-15, 0, 30, 5);
     ctx.beginPath();
     ctx.roundRect(-10, -8, 20, 9, 4);
     ctx.fill();
-
     ctx.fillStyle = "#0f172a";
     ctx.beginPath();
     ctx.arc(p.facing * 4, 10, 2.2, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
   }
 
@@ -644,15 +848,13 @@
     fbEl.classList.add("hidden");
     optsEl.innerHTML = "";
 
-    const shuffled = shuffleArray(quiz.options);
-    shuffled.forEach((opt) => {
+    shuffleArray(quiz.options).forEach((opt) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "quiz-opt-btn";
       btn.textContent = opt.text;
       btn.addEventListener("click", () => {
-        const allBtns = optsEl.querySelectorAll(".quiz-opt-btn");
-        allBtns.forEach((b) => (b.disabled = true));
+        optsEl.querySelectorAll(".quiz-opt-btn").forEach((b) => (b.disabled = true));
         if (opt.correct) {
           btn.classList.add("correct");
           state.score += 50;
@@ -673,9 +875,7 @@
   // ==================== Sorting Phase (Levels 1-4) ====================
   function openSortingPhase() {
     const level = currentLevel();
-    const totalLevels = state.activeLevels.length;
-
-    els.sortLevelBadge.textContent = `ด่าน ${level.id}/${totalLevels}`;
+    els.sortLevelBadge.textContent = `ด่าน ${level.id}/${state.activeLevels.length}`;
     els.sortTitle.textContent = `เรียงลำดับโซ่อาหาร: ${level.name}`;
     els.sortScore.textContent = state.score;
     els.sortFeedback.classList.add("hidden");
@@ -686,7 +886,6 @@
 
     state.selectedCardId = null;
     state.slotAssignments = new Array(level.organisms.length).fill(null);
-
     renderSortingBoard();
     showScreen("sorting");
   }
@@ -708,8 +907,6 @@
     }
 
     els.chainSlots.innerHTML = "";
-
-    // Sun energy origin
     const sunDiv = document.createElement("div");
     sunDiv.className = "sun-slot";
     sunDiv.innerHTML = `<span class="sun-icon">☀️</span><span>แสงอาทิตย์</span>`;
@@ -721,7 +918,6 @@
     els.chainSlots.appendChild(sunArrow);
 
     const orderedOrgs = level.organisms.slice().sort((a, b) => a.order - b.order);
-
     orderedOrgs.forEach((expectedOrg, idx) => {
       const slot = document.createElement("div");
       slot.className = "chain-slot";
@@ -737,17 +933,14 @@
         const org = level.organisms.find((o) => o.id === orgId);
         slot.appendChild(createOrgCard(org, true));
       } else {
-        const placeholder = document.createElement("div");
-        placeholder.style.color = "#94a3b8";
-        placeholder.style.fontSize = "0.84rem";
-        placeholder.textContent = "วางที่นี่";
-        slot.appendChild(placeholder);
+        const ph = document.createElement("div");
+        ph.style.color = "#94a3b8";
+        ph.style.fontSize = "0.84rem";
+        ph.textContent = "วางที่นี่";
+        slot.appendChild(ph);
       }
 
-      slot.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        slot.classList.add("drag-over");
-      });
+      slot.addEventListener("dragover", (e) => { e.preventDefault(); slot.classList.add("drag-over"); });
       slot.addEventListener("dragleave", () => slot.classList.remove("drag-over"));
       slot.addEventListener("drop", (e) => {
         e.preventDefault();
@@ -755,18 +948,15 @@
         const droppedId = e.dataTransfer.getData("text/plain");
         if (droppedId) placeCardInSlot(droppedId, idx);
       });
-
       slot.addEventListener("click", () => {
-        if (state.selectedCardId) {
-          placeCardInSlot(state.selectedCardId, idx);
-        } else if (state.slotAssignments[idx]) {
+        if (state.selectedCardId) placeCardInSlot(state.selectedCardId, idx);
+        else if (state.slotAssignments[idx]) {
           state.slotAssignments[idx] = null;
           renderSortingBoard();
         }
       });
 
       els.chainSlots.appendChild(slot);
-
       if (idx < orderedOrgs.length - 1) {
         const arrow = document.createElement("div");
         arrow.className = "chain-arrow";
@@ -781,12 +971,10 @@
     card.className = "org-card" + (state.selectedCardId === org.id ? " selected" : "");
     card.draggable = true;
     card.innerHTML = `<span class="emoji">${org.emoji}</span><span class="name">${org.name}</span>`;
-
     card.addEventListener("dragstart", (e) => {
       e.dataTransfer.setData("text/plain", org.id);
       state.selectedCardId = org.id;
     });
-
     if (!inSlot) {
       card.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -818,7 +1006,6 @@
     state.totalChecks += 1;
     let allCorrect = true;
     const slotEls = els.chainSlots.querySelectorAll(".chain-slot");
-
     state.slotAssignments.forEach((orgId, idx) => {
       const org = level.organisms.find((o) => o.id === orgId);
       const isRight = org && org.order === idx;
@@ -827,9 +1014,14 @@
       if (!isRight) allCorrect = false;
     });
 
+    const st = currentStat();
     if (allCorrect) {
       state.correctChecks += 1;
       state.levelsCleared = Math.max(state.levelsCleared, state.levelIndex + 1);
+      if (st) {
+        st.passed = true;
+        st.timeSec = Math.max(1, Math.round((Date.now() - state.levelStartMs) / 1000));
+      }
       const levelBonus = 150 + state.hearts * 30;
       state.score += levelBonus;
       els.sortScore.textContent = state.score;
@@ -839,23 +1031,17 @@
       els.sortFeedback.innerHTML = `<strong>🎉 ถูกต้อง! (+${levelBonus} คะแนน)</strong><br>${level.explanation}`;
       els.sortFeedback.classList.remove("hidden");
 
-      renderBonusQuiz(
-        level.bonusQuiz,
-        els.bonusQuizBox,
-        els.quizQuestion,
-        els.quizOptions,
-        els.quizFeedback,
-        () => {
-          els.sortScore.textContent = state.score;
-        }
-      );
+      renderBonusQuiz(level.bonusQuiz, els.bonusQuizBox, els.quizQuestion, els.quizOptions, els.quizFeedback, () => {
+        els.sortScore.textContent = state.score;
+      });
 
       els.btnCheckChain.classList.add("hidden");
       els.btnClearSlots.classList.add("hidden");
       els.btnNextLevel.classList.remove("hidden");
       const isLast = state.levelIndex === state.activeLevels.length - 1;
-      els.btnNextLevel.textContent = isLast ? "🏆 ดูสรุปผลคะแนน" : "➡️ ไปด่านถัดไป";
+      els.btnNextLevel.textContent = isLast ? "🏆 สรุปผลคะแนน" : "➡️ ไปด่านถัดไป";
     } else {
+      if (st) st.wrongAttempts += 1;
       state.score = Math.max(0, state.score - 10);
       els.sortScore.textContent = state.score;
       SFX.error();
@@ -880,6 +1066,9 @@
     els.btnCheckWeb.classList.remove("hidden");
     els.btnClearWeb.classList.remove("hidden");
     els.btnFinishWeb.classList.add("hidden");
+    els.btnFinishWeb.textContent = state.enablePrePost
+      ? "📝 ทำแบบทดสอบหลังเรียน (3 ข้อ)"
+      : "🏆 ดูใบรายงานผลคะแนน";
 
     renderFoodWeb();
     showScreen("web");
@@ -889,7 +1078,6 @@
     const level = currentLevel();
     els.webLinkCount.textContent = `${state.webUserLinks.length}/${level.webLinks.length}`;
 
-    // Render nodes
     els.webNodesLayer.innerHTML = "";
     level.organisms.forEach((org) => {
       const node = document.createElement("div");
@@ -899,14 +1087,10 @@
       node.innerHTML = `<span class="emoji">${org.emoji}</span><span class="name">${org.name}</span><span class="role">${org.role}</span>`;
 
       node.addEventListener("click", () => {
-        if (!state.webSelectedFrom) {
-          state.webSelectedFrom = org.id;
-        } else if (state.webSelectedFrom === org.id) {
-          state.webSelectedFrom = null;
-        } else {
-          const exists = state.webUserLinks.some(
-            (l) => l.from === state.webSelectedFrom && l.to === org.id
-          );
+        if (!state.webSelectedFrom) state.webSelectedFrom = org.id;
+        else if (state.webSelectedFrom === org.id) state.webSelectedFrom = null;
+        else {
+          const exists = state.webUserLinks.some((l) => l.from === state.webSelectedFrom && l.to === org.id);
           if (!exists) {
             state.webUserLinks.push({ from: state.webSelectedFrom, to: org.id });
             SFX.collect();
@@ -917,11 +1101,9 @@
         }
         renderFoodWeb();
       });
-
       els.webNodesLayer.appendChild(node);
     });
 
-    // Render SVG arrows
     els.webArrowsLayer.innerHTML = "";
     state.webUserLinks.forEach((link, idx) => {
       const fromOrg = level.organisms.find((o) => o.id === link.from);
@@ -932,17 +1114,13 @@
       const y1 = (fromOrg.webY / 100) * 380;
       const x2 = (toOrg.webX / 100) * 800;
       const y2 = (toOrg.webY / 100) * 380;
-
-      // Shorten line endpoints so arrow sits nicely near box edge
       const dx = x2 - x1;
       const dy = y2 - y1;
       const dist = Math.hypot(dx, dy) || 1;
-      const padStart = 54;
-      const padEnd = 58;
-      const sx = x1 + (dx / dist) * padStart;
-      const sy = y1 + (dy / dist) * padStart;
-      const ex = x2 - (dx / dist) * padEnd;
-      const ey = y2 - (dy / dist) * padEnd;
+      const sx = x1 + (dx / dist) * 54;
+      const sy = y1 + (dy / dist) * 54;
+      const ex = x2 - (dx / dist) * 58;
+      const ey = y2 - (dy / dist) * 58;
 
       const key = `${link.from}->${link.to}`;
       const isWrong = state.webWrongSet.has(key);
@@ -961,7 +1139,6 @@
         state.webWrongSet.clear();
         renderFoodWeb();
       });
-
       els.webArrowsLayer.appendChild(line);
     });
   }
@@ -972,26 +1149,25 @@
 
     const targetKeys = new Set(level.webLinks.map((l) => `${l.from}->${l.to}`));
     const userKeys = new Set(state.webUserLinks.map((l) => `${l.from}->${l.to}`));
-
     state.webWrongSet.clear();
+
     let wrongCount = 0;
     userKeys.forEach((k) => {
-      if (!targetKeys.has(k)) {
-        state.webWrongSet.add(k);
-        wrongCount += 1;
-      }
+      if (!targetKeys.has(k)) { state.webWrongSet.add(k); wrongCount += 1; }
     });
-
     let missingCount = 0;
-    targetKeys.forEach((k) => {
-      if (!userKeys.has(k)) missingCount += 1;
-    });
+    targetKeys.forEach((k) => { if (!userKeys.has(k)) missingCount += 1; });
 
     renderFoodWeb();
+    const st = currentStat();
 
     if (wrongCount === 0 && missingCount === 0) {
       state.correctChecks += 1;
       state.levelsCleared = Math.max(state.levelsCleared, state.levelIndex + 1);
+      if (st) {
+        st.passed = true;
+        st.timeSec = Math.max(1, Math.round((Date.now() - state.levelStartMs) / 1000));
+      }
       const bonus = 200 + state.hearts * 30;
       state.score += bonus;
       SFX.win();
@@ -1000,33 +1176,46 @@
       els.webFeedback.innerHTML = `<strong>🎉 สุดยอด! เชื่อมสายใยอาหารครบสมบูรณ์ (+${bonus} คะแนน)</strong><br>${level.explanation}`;
       els.webFeedback.classList.remove("hidden");
 
-      renderBonusQuiz(
-        level.bonusQuiz,
-        els.webQuizBox,
-        els.webQuizQuestion,
-        els.webQuizOptions,
-        els.webQuizFeedback
-      );
-
+      renderBonusQuiz(level.bonusQuiz, els.webQuizBox, els.webQuizQuestion, els.webQuizOptions, els.webQuizFeedback);
       els.btnCheckWeb.classList.add("hidden");
       els.btnClearWeb.classList.add("hidden");
       els.btnFinishWeb.classList.remove("hidden");
     } else {
+      if (st) st.wrongAttempts += 1;
       state.score = Math.max(0, state.score - 10);
       SFX.error();
       els.webFeedback.className = "feedback-box error";
-      els.webFeedback.innerHTML = `<strong>❌ ยังไม่ครบหรือมีเส้นไม่ถูกต้อง (-10 คะแนน)</strong> (เส้นสีแดงคือเส้นที่ผิด: ${wrongCount} เส้น, ยังขาดอีก ${missingCount} เส้น)<br>คำใบ้: ${level.hint}`;
+      els.webFeedback.innerHTML = `<strong>❌ ยังไม่ครบหรือมีเส้นไม่ถูกต้อง (-10 คะแนน)</strong> (เส้นสีแดง: ${wrongCount}, ยังขาด: ${missingCount})<br>คำใบ้: ${level.hint}`;
       els.webFeedback.classList.remove("hidden");
     }
   }
 
-  // ==================== Summary & Google Sheets Sync ====================
-  async function finishGame(completedAll) {
+  // ==================== Finish Flow, Report Card & Sync ====================
+  function beginFinishFlow(completedAll) {
     stopGlobalTimer();
-    const totalLevels = state.activeLevels.length;
-    const accuracy =
-      state.totalChecks > 0 ? Math.round((state.correctChecks / state.totalChecks) * 100) : 0;
+    state.pendingCompletedAll = completedAll;
+    if (state.enablePrePost && state.postScore === null) {
+      openAssessment("post");
+    } else {
+      finalizeSummaryAndSync(completedAll);
+    }
+  }
 
+  function buildEarnedBadges(completedAll, accuracy) {
+    const badges = [];
+    if (completedAll) badges.push("🥇 นักนิเวศวิทยาพิชิต 5 ด่าน");
+    if (state.levelsCleared >= 5) badges.push("🕸️ ปรมาจารย์สายใยอาหาร");
+    if (accuracy >= 85 && state.totalChecks >= 3) badges.push("🎯 ความแม่นยำยอดเยี่ยม");
+    if (state.preScore !== null && state.postScore !== null && state.postScore > state.preScore) {
+      badges.push(`📈 พัฒนาการ +${state.postScore - state.preScore} คะแนน`);
+    }
+    if (badges.length === 0) badges.push("🌱 นักสำรวจฝึกหัด");
+    return badges;
+  }
+
+  async function finalizeSummaryAndSync(completedAll) {
+    const totalLevels = state.activeLevels.length;
+    const accuracy = state.totalChecks > 0 ? Math.round((state.correctChecks / state.totalChecks) * 100) : 0;
     if (completedAll) SFX.win();
 
     const displayName =
@@ -1039,14 +1228,36 @@
       ? "ยอดเยี่ยมมาก! ผ่านครบทุกด่านแล้ว"
       : "จบการผจญภัย! ลองใหม่อีกครั้งนะ";
     els.summaryPlayerInfo.textContent = `${displayName} | ชั้น ${state.playerInfo.classroom} | เลขที่ ${state.playerInfo.number}`;
+
+    const badges = buildEarnedBadges(completedAll, accuracy);
+    els.reportBadges.innerHTML = badges.map((b) => `<span class="award-pill">${b}</span>`).join("");
+
     els.sumScore.textContent = state.score;
     els.sumLevels.textContent = `${state.levelsCleared} / ${totalLevels}`;
-    els.sumAccuracy.textContent = `${accuracy}%`;
-    els.sumTime.textContent = formatTime(state.elapsedSec);
+    els.sumPrePost.textContent =
+      state.preScore !== null && state.postScore !== null
+        ? `${state.preScore}/3 → ${state.postScore}/3`
+        : "ไม่ได้ทำแบบทดสอบ";
+    els.sumAccTime.textContent = `${accuracy}% • ${formatTime(state.elapsedSec)}`;
+
+    // Per-level breakdown table
+    els.reportLevelTbody.innerHTML = "";
+    state.levelStats.forEach((st) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>ด่าน ${st.levelId}: ${escapeHtml(st.shortName)}</td>
+        <td>${st.passed ? "✅ ผ่าน" : "⬜ ยังไม่ผ่าน"}</td>
+        <td>${st.wrongAttempts}</td>
+        <td>${formatTime(st.timeSec)}</td>
+      `;
+      els.reportLevelTbody.appendChild(tr);
+    });
 
     showScreen("summary");
 
+    const levelWrongs = state.levelStats.map((s) => s.wrongAttempts);
     const payload = {
+      sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date().toISOString(),
       name: displayName,
       classroom: state.playerInfo.classroom,
@@ -1054,8 +1265,13 @@
       score: state.score,
       levelsCleared: state.levelsCleared,
       accuracy: `${accuracy}%`,
-      durationSec: state.elapsedSec
+      durationSec: state.elapsedSec,
+      preScore: state.preScore,
+      postScore: state.postScore,
+      levelWrongs,
+      levelDetails: state.levelStats.map((s) => `L${s.levelId}:${s.passed ? "P" : "F"}(w${s.wrongAttempts},${s.timeSec}s)`).join(" | ")
     };
+
     state.lastPayload = payload;
     saveLocalScore(payload);
     await syncScoreToGoogleSheets(payload);
@@ -1066,22 +1282,11 @@
       const list = JSON.parse(localStorage.getItem(STORAGE_SCORES_KEY) || "[]");
       list.push(payload);
       list.sort((a, b) => b.score - a.score);
-      localStorage.setItem(STORAGE_SCORES_KEY, JSON.stringify(list.slice(0, 50)));
+      localStorage.setItem(STORAGE_SCORES_KEY, JSON.stringify(list.slice(0, 100)));
     } catch (_) {}
   }
 
-  async function syncScoreToGoogleSheets(payload) {
-    const url = getScriptUrl();
-    if (!url) {
-      els.syncStatusBox.textContent =
-        "💾 บันทึกคะแนนลงในเครื่องเรียบร้อย (ยังไม่ได้ตั้งค่า Google Sheets URL)";
-      els.btnRetrySync.classList.add("hidden");
-      return;
-    }
-
-    els.syncStatusBox.textContent = "⏳ กำลังส่งคะแนนไปยัง Google Sheets...";
-    els.btnRetrySync.classList.add("hidden");
-
+  async function postScoreToEndpoint(url, payload) {
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -1089,7 +1294,7 @@
         body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      els.syncStatusBox.textContent = "✅ บันทึกคะแนนลง Google Sheets สำเร็จแล้ว!";
+      return true;
     } catch (_) {
       try {
         await fetch(url, {
@@ -1098,49 +1303,72 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
-        els.syncStatusBox.textContent = "✅ ส่งข้อมูลคะแนนไปยัง Google Sheets เรียบร้อยแล้ว!";
+        return true;
       } catch (_) {
-        els.syncStatusBox.textContent =
-          "❌ ส่งคะแนนไป Google Sheets ไม่สำเร็จ (บันทึกในเครื่องไว้ให้แล้ว)";
-        els.btnRetrySync.classList.remove("hidden");
+        return false;
       }
     }
+  }
+
+  async function syncScoreToGoogleSheets(payload) {
+    if (state.isSyncing) return;
+    const url = getScriptUrl();
+    if (!url) {
+      els.syncStatusBox.textContent = "💾 บันทึกคะแนนลงในเครื่องเรียบร้อย (ยังไม่ได้ตั้งค่า Google Sheets URL)";
+      els.btnRetrySync.classList.add("hidden");
+      return;
+    }
+    if (!navigator.onLine) {
+      enqueueOfflineScore(payload);
+      els.syncStatusBox.textContent = "🟡 ออฟไลน์: บันทึกคะแนนไว้ในคิวแล้ว จะส่งเข้า Google Sheets อัตโนมัติเมื่อต่อเน็ต";
+      els.btnRetrySync.classList.remove("hidden");
+      return;
+    }
+
+    state.isSyncing = true;
+    els.syncStatusBox.textContent = "⏳ กำลังส่งคะแนนและสถิติรายด่านไปยัง Google Sheets...";
+    els.btnRetrySync.classList.add("hidden");
+
+    const ok = await postScoreToEndpoint(url, payload);
+    state.isSyncing = false;
+    if (ok) {
+      els.syncStatusBox.textContent = "✅ บันทึกคะแนนและสถิติรายด่านลง Google Sheets สำเร็จแล้ว!";
+    } else {
+      enqueueOfflineScore(payload);
+      els.syncStatusBox.textContent = "❌ ส่งคะแนนไม่สำเร็จ (เก็บเข้าคิวออฟไลน์ไว้ให้แล้ว)";
+      els.btnRetrySync.classList.remove("hidden");
+    }
+  }
+
+  // ==================== Leaderboard & Teacher Dashboard ====================
+  async function fetchAllScores() {
+    const url = getScriptUrl();
+    if (url && navigator.onLine) {
+      try {
+        const res = await fetch(`${url}?action=leaderboard`);
+        const data = await res.json();
+        if (Array.isArray(data.scores)) {
+          return { source: "sheets", rows: data.scores };
+        }
+      } catch (_) {}
+    }
+    const localList = JSON.parse(localStorage.getItem(STORAGE_SCORES_KEY) || "[]");
+    return { source: "local", rows: localList };
   }
 
   async function openLeaderboard() {
     els.leaderboardModal.classList.remove("hidden");
     els.leaderboardBody.innerHTML = '<tr><td colspan="5" class="empty-cell">กำลังโหลด...</td></tr>';
+    const { source, rows } = await fetchAllScores();
+    els.leaderboardSourceNote.textContent =
+      source === "sheets" ? "ข้อมูลอันดับจาก Google Sheets" : "แสดงคะแนนที่บันทึกในเครื่องเบราว์เซอร์นี้";
 
-    const url = getScriptUrl();
-    if (url) {
-      els.leaderboardSourceNote.textContent = "ข้อมูลอันดับจาก Google Sheets";
-      try {
-        const res = await fetch(`${url}?action=leaderboard`);
-        const data = await res.json();
-        if (Array.isArray(data.scores)) {
-          renderLeaderboardRows(data.scores);
-          return;
-        }
-      } catch (_) {
-        els.leaderboardSourceNote.textContent =
-          "เชื่อมต่อ Google Sheets ไม่ได้ แสดงคะแนนที่บันทึกในเครื่องแทน";
-      }
-    } else {
-      els.leaderboardSourceNote.textContent = "แสดงคะแนนที่บันทึกในเครื่องเบราว์เซอร์นี้";
-    }
-
-    const localList = JSON.parse(localStorage.getItem(STORAGE_SCORES_KEY) || "[]");
-    renderLeaderboardRows(localList);
-  }
-
-  function renderLeaderboardRows(rows) {
-    if (!rows || rows.length === 0) {
-      els.leaderboardBody.innerHTML =
-        '<tr><td colspan="5" class="empty-cell">ยังไม่มีข้อมูลคะแนน</td></tr>';
+    if (!rows.length) {
+      els.leaderboardBody.innerHTML = '<tr><td colspan="5" class="empty-cell">ยังไม่มีข้อมูลคะแนน</td></tr>';
       return;
     }
     els.leaderboardBody.innerHTML = "";
-    rows.slice(0, 15).forEach((row, i) => {
+    rows.slice(0, 20).forEach((row, i) => {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${i + 1}</td>
@@ -1153,6 +1381,97 @@
     });
   }
 
+  async function openTeacherDashboard() {
+    els.teacherModal.classList.remove("hidden");
+    els.teacherSourceNote.textContent = "กำลังโหลดข้อมูล...";
+    const { source, rows } = await fetchAllScores();
+    state.teacherRows = rows;
+    els.teacherSourceNote.textContent =
+      source === "sheets" ? "ข้อมูลวิเคราะห์จาก Google Sheets" : "ข้อมูลวิเคราะห์จากคะแนนในเครื่อง";
+
+    // Populate class filter
+    const classes = Array.from(new Set(rows.map((r) => r.classroom).filter(Boolean))).sort();
+    els.teacherClassFilter.innerHTML = '<option value="ALL">ทุกห้องเรียน</option>';
+    classes.forEach((cls) => {
+      const opt = document.createElement("option");
+      opt.value = cls;
+      opt.textContent = cls;
+      els.teacherClassFilter.appendChild(opt);
+    });
+
+    renderTeacherDashboard("ALL");
+  }
+
+  function renderTeacherDashboard(classFilter) {
+    const rows =
+      classFilter === "ALL"
+        ? state.teacherRows
+        : state.teacherRows.filter((r) => r.classroom === classFilter);
+
+    els.tCount.textContent = String(rows.length);
+    if (!rows.length) {
+      els.tAvgScore.textContent = "0";
+      els.tPrePost.textContent = "-";
+      els.tHardest.textContent = "-";
+      els.teacherLevelBars.innerHTML = '<div style="color:#64748b;">ยังไม่มีข้อมูล</div>';
+      els.teacherStudentTbody.innerHTML = '<tr><td colspan="5" class="empty-cell">ยังไม่มีข้อมูล</td></tr>';
+      return;
+    }
+
+    const avgScore = Math.round(rows.reduce((s, r) => s + Number(r.score || 0), 0) / rows.length);
+    els.tAvgScore.textContent = String(avgScore);
+
+    const withPrePost = rows.filter((r) => r.preScore !== null && r.preScore !== undefined && r.preScore !== "" && r.postScore !== null && r.postScore !== undefined && r.postScore !== "");
+    if (withPrePost.length) {
+      const avgPre = (withPrePost.reduce((s, r) => s + Number(r.preScore), 0) / withPrePost.length).toFixed(1);
+      const avgPost = (withPrePost.reduce((s, r) => s + Number(r.postScore), 0) / withPrePost.length).toFixed(1);
+      els.tPrePost.textContent = `${avgPre} → ${avgPost}`;
+    } else {
+      els.tPrePost.textContent = "-";
+    }
+
+    // Wrong attempts per level (1..5)
+    const totals = [0, 0, 0, 0, 0];
+    rows.forEach((r) => {
+      if (Array.isArray(r.levelWrongs)) {
+        r.levelWrongs.forEach((v, i) => { if (i < 5) totals[i] += Number(v || 0); });
+      }
+    });
+    const maxWrong = Math.max(1, ...totals);
+    const hardestIdx = totals.indexOf(Math.max(...totals));
+    els.tHardest.textContent = Math.max(...totals) > 0 ? `ด่านที่ ${hardestIdx + 1}` : "ยังไม่มีข้อผิด";
+
+    els.teacherLevelBars.innerHTML = "";
+    totals.forEach((val, idx) => {
+      const pct = Math.round((val / maxWrong) * 100);
+      const div = document.createElement("div");
+      div.className = "bar-row";
+      div.innerHTML = `
+        <span>ด่านที่ ${idx + 1}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <strong>${val} ครั้ง</strong>
+      `;
+      els.teacherLevelBars.appendChild(div);
+    });
+
+    els.teacherStudentTbody.innerHTML = "";
+    rows.slice(0, 30).forEach((r) => {
+      const prePostTxt =
+        r.preScore !== null && r.preScore !== undefined && r.preScore !== ""
+          ? `${r.preScore}→${r.postScore ?? "-"}`
+          : "-";
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(r.name || "-")}</td>
+        <td>${escapeHtml(r.classroom || "-")}</td>
+        <td><strong>${Number(r.score || 0)}</strong></td>
+        <td>${prePostTxt}</td>
+        <td>${Number(r.levelsCleared || 0)}/5</td>
+      `;
+      els.teacherStudentTbody.appendChild(tr);
+    });
+  }
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -1161,6 +1480,23 @@
   }
 
   // ==================== Event Bindings ====================
+  els.rosterClassSelect.addEventListener("change", () => {
+    const room = els.rosterClassSelect.value;
+    if (room) els.studentClass.value = room;
+    populateStudentSelect(room);
+  });
+
+  els.rosterStudentSelect.addEventListener("change", () => {
+    const val = els.rosterStudentSelect.value;
+    if (!val) return;
+    try {
+      const st = JSON.parse(val);
+      els.studentName.value = st.name || "";
+      els.studentNo.value = st.no || "";
+      if (els.rosterClassSelect.value) els.studentClass.value = els.rosterClassSelect.value;
+    } catch (_) {}
+  });
+
   document.querySelectorAll('input[name="play-mode"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       const isTeam = radio.value === "team" && radio.checked;
@@ -1190,14 +1526,31 @@
       classroom: els.studentClass.value.trim(),
       number: els.studentNo.value.trim()
     };
+    state.enablePrePost = els.chkEnablePrePost.checked;
+    state.preScore = null;
+    state.postScore = null;
     state.activeLevels = buildActiveLevels();
+    state.levelStats = state.activeLevels.map((lvl) => ({
+      levelId: lvl.id,
+      shortName: lvl.name.replace(/^ด่านที่ \d+:\s*/, ""),
+      wrongAttempts: 0,
+      timeSec: 0,
+      passed: false
+    }));
     state.score = 0;
     state.levelsCleared = 0;
     state.totalChecks = 0;
     state.correctChecks = 0;
-    startGlobalTimer();
-    startLevel(0);
+
+    if (state.enablePrePost) {
+      openAssessment("pre");
+    } else {
+      startGlobalTimer();
+      startLevel(0);
+    }
   });
+
+  els.btnSubmitAssess.addEventListener("click", submitAssessment);
 
   // Keyboard controls
   window.addEventListener("keydown", (e) => {
@@ -1209,33 +1562,31 @@
       state.keys.jump = true;
     }
   });
-
   window.addEventListener("keyup", (e) => {
     if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = false;
     if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = false;
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = false;
   });
 
-  // Touch / Mouse buttons
-  function bindHoldButton(btn, keyName) {
-    const down = (e) => {
+  // Multi-touch pointer controls (supports holding Left/Right + tapping Jump simultaneously)
+  function bindPointerButton(btn, keyName) {
+    btn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
       state.keys[keyName] = true;
-    };
-    const up = (e) => {
+    });
+    const release = (e) => {
       e.preventDefault();
       state.keys[keyName] = false;
     };
-    btn.addEventListener("mousedown", down);
-    btn.addEventListener("touchstart", down, { passive: false });
-    window.addEventListener("mouseup", up);
-    window.addEventListener("touchend", up);
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointercancel", release);
   }
-  bindHoldButton(els.ctrlLeft, "left");
-  bindHoldButton(els.ctrlRight, "right");
-  bindHoldButton(els.ctrlJump, "jump");
+  bindPointerButton(els.ctrlLeft, "left");
+  bindPointerButton(els.ctrlRight, "right");
+  bindPointerButton(els.ctrlJump, "jump");
 
-  // Sorting buttons
+  // Sorting & Food Web buttons
   els.btnClearSlots.addEventListener("click", () => {
     const level = currentLevel();
     state.slotAssignments = new Array(level.organisms.length).fill(null);
@@ -1245,14 +1596,10 @@
   });
   els.btnCheckChain.addEventListener("click", checkSortingAnswer);
   els.btnNextLevel.addEventListener("click", () => {
-    if (state.levelIndex < state.activeLevels.length - 1) {
-      startLevel(state.levelIndex + 1);
-    } else {
-      finishGame(true);
-    }
+    if (state.levelIndex < state.activeLevels.length - 1) startLevel(state.levelIndex + 1);
+    else beginFinishFlow(true);
   });
 
-  // Food web buttons
   els.btnClearWeb.addEventListener("click", () => {
     state.webUserLinks = [];
     state.webSelectedFrom = null;
@@ -1261,9 +1608,10 @@
     renderFoodWeb();
   });
   els.btnCheckWeb.addEventListener("click", checkFoodWebAnswer);
-  els.btnFinishWeb.addEventListener("click", () => finishGame(true));
+  els.btnFinishWeb.addEventListener("click", () => beginFinishFlow(true));
 
-  // Summary buttons
+  // Summary & Report buttons
+  els.btnPrintReport.addEventListener("click", () => window.print());
   els.btnRetrySync.addEventListener("click", () => {
     if (state.lastPayload) syncScoreToGoogleSheets(state.lastPayload);
   });
@@ -1272,22 +1620,54 @@
   // Modals
   document.getElementById("btn-open-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-summary-leaderboard").addEventListener("click", openLeaderboard);
+  document.getElementById("btn-open-teacher").addEventListener("click", openTeacherDashboard);
+  document.getElementById("btn-summary-teacher").addEventListener("click", openTeacherDashboard);
+  els.teacherClassFilter.addEventListener("change", () =>
+    renderTeacherDashboard(els.teacherClassFilter.value)
+  );
+
   document.getElementById("btn-open-settings").addEventListener("click", () => {
     els.inputScriptUrl.value = getScriptUrl();
+    els.inputRosters.value = JSON.stringify(getRosters(), null, 2);
     els.settingsModal.classList.remove("hidden");
   });
+
   els.btnSaveSettings.addEventListener("click", () => {
     localStorage.setItem(STORAGE_URL_KEY, els.inputScriptUrl.value.trim());
+    try {
+      const parsed = JSON.parse(els.inputRosters.value);
+      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(parsed));
+      populateRosterDropdowns();
+    } catch (_) {
+      alert("รูปแบบ JSON ของรายชื่อห้องเรียนไม่ถูกต้อง ระบบจะคงรายชื่อเดิมไว้ครับ");
+    }
     updateConnectionPill();
     els.settingsModal.classList.add("hidden");
   });
+
   document.querySelectorAll(".modal-close").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.getElementById(btn.dataset.close).classList.add("hidden");
     });
   });
 
+  // Online/Offline & PWA Service Worker
+  window.addEventListener("online", () => {
+    updateNetworkAndQueueUI();
+    flushOfflineQueue();
+  });
+  window.addEventListener("offline", updateNetworkAndQueueUI);
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
   // Init
+  populateRosterDropdowns();
   updateConnectionPill();
   updateSoundButtons();
+  updateNetworkAndQueueUI();
+  flushOfflineQueue();
 })();
