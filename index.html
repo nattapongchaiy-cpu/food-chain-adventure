@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>นักสำรวจโซ่อาหาร ป.5 | เกมผจญภัยวิทยาศาสตร์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== 1. หน้าเริ่มต้น ==================== -->
+    <section id="start-screen" class="screen active">
+      <div class="hero-card">
+        <div class="badge-pill">วิทยาศาสตร์ ป.5 • เรื่องโซ่อาหาร</div>
+        <h1 class="game-title">🌿 นักสำรวจโซ่อาหาร</h1>
+        <p class="game-subtitle">
+          ออกผจญภัยเก็บสิ่งมีชีวิตในระบบนิเวศต่าง ๆ แล้วนำมาเรียงลำดับโซ่อาหารให้ถูกต้อง!
+        </p>
+
+        <div class="how-to-grid">
+          <div class="how-item">
+            <span class="how-icon">🏃</span>
+            <div>
+              <strong>1. ผจญภัยเก็บสิ่งมีชีวิต</strong>
+              <p>ใช้ปุ่มลูกศร / WASD หรือปุ่มบนหน้าจอ เดินกระโดดเก็บสิ่งมีชีวิตและหลบสิ่งกีดขวาง</p>
+            </div>
+          </div>
+          <div class="how-item">
+            <span class="how-icon">🔗</span>
+            <div>
+              <strong>2. เรียงลำดับโซ่อาหาร</strong>
+              <p>ลากวางสิ่งมีชีวิตจาก <em>ผู้ผลิต</em> ไปยัง <em>ผู้บริโภค</em> ตามลำดับการถ่ายทอดพลังงาน</p>
+            </div>
+          </div>
+          <div class="how-item">
+            <span class="how-icon">📊</span>
+            <div>
+              <strong>3. บันทึกคะแนนอัตโนมัติ</strong>
+              <p>เล่นครบ 4 ด่าน ระบบจะส่งคะแนนเข้า Google Sheets และแสดงอันดับคะแนน</p>
+            </div>
+          </div>
+        </div>
+
+        <form id="player-form" class="player-form">
+          <div class="form-row">
+            <div class="form-group flex-2">
+              <label for="student-name">ชื่อ - นามสกุล <span class="req">*</span></label>
+              <input
+                type="text"
+                id="student-name"
+                placeholder="เช่น ด.ช.รักเรียน วิทยาดี"
+                required
+                maxlength="60"
+              />
+            </div>
+            <div class="form-group">
+              <label for="student-class">ชั้น / ห้อง <span class="req">*</span></label>
+              <input
+                type="text"
+                id="student-class"
+                placeholder="เช่น ป.5/1"
+                required
+                maxlength="20"
+              />
+            </div>
+            <div class="form-group">
+              <label for="student-no">เลขที่ <span class="req">*</span></label>
+              <input
+                type="number"
+                id="student-no"
+                placeholder="เช่น 12"
+                min="1"
+                max="99"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="start-actions">
+            <button type="submit" class="btn btn-primary btn-lg">
+              🚀 เริ่มผจญภัย (4 ด่าน)
+            </button>
+            <button type="button" id="btn-open-leaderboard" class="btn btn-secondary">
+              🏆 กระดานคะแนน
+            </button>
+            <button type="button" id="btn-open-settings" class="btn btn-ghost" title="ตั้งค่า Google Sheets">
+              ⚙️ ตั้งค่า Sheets
+            </button>
+          </div>
+        </form>
+
+        <div id="sheets-connection-pill" class="connection-pill"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. หน้าผจญภัย ==================== -->
+    <section id="adventure-screen" class="screen">
+      <header class="hud-bar">
+        <div class="hud-left">
+          <span id="hud-level-badge" class="level-badge">ด่าน 1/4</span>
+          <div>
+            <div id="hud-level-name" class="hud-title">ด่านที่ 1: ทุ่งนาแสนสุข</div>
+            <div id="hud-level-sub" class="hud-sub">เก็บสิ่งมีชีวิตให้ครบ</div>
+          </div>
+        </div>
+        <div class="hud-stats">
+          <div class="stat-chip" title="พลังชีวิต">
+            <span>พลัง:</span>
+            <strong id="hud-hearts">❤️❤️❤️</strong>
+          </div>
+          <div class="stat-chip" title="สิ่งมีชีวิตที่เก็บได้">
+            <span>เก็บแล้ว:</span>
+            <strong id="hud-collected">0/3</strong>
+          </div>
+          <div class="stat-chip" title="คะแนนสะสม">
+            <span>คะแนน:</span>
+            <strong id="hud-score">0</strong>
+          </div>
+          <div class="stat-chip" title="เวลาที่ใช้">
+            <span>⏱️</span>
+            <strong id="hud-time">00:00</strong>
+          </div>
+        </div>
+      </header>
+
+      <div class="canvas-wrapper">
+        <canvas id="game-canvas" width="900" height="500"></canvas>
+        <div id="adventure-toast" class="adventure-toast hidden"></div>
+      </div>
+
+      <div class="adventure-footer">
+        <div class="collected-tray">
+          <span class="tray-label">สิ่งมีชีวิตที่เก็บได้:</span>
+          <div id="collected-badges" class="tray-badges"></div>
+        </div>
+
+        <div class="touch-controls" aria-label="ปุ่มควบคุมบนหน้าจอ">
+          <button type="button" id="ctrl-left" class="ctrl-btn">◀ ซ้าย</button>
+          <button type="button" id="ctrl-jump" class="ctrl-btn ctrl-jump">▲ กระโดด</button>
+          <button type="button" id="ctrl-right" class="ctrl-btn">ขวา ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. หน้าเรียงลำดับโซ่อาหาร ==================== -->
+    <section id="sorting-screen" class="screen">
+      <div class="sorting-card">
+        <div class="sorting-header">
+          <div>
+            <span id="sort-level-badge" class="level-badge">ด่าน 1/4</span>
+            <h2 id="sort-title">เรียงลำดับโซ่อาหารให้ถูกต้อง</h2>
+            <p class="sort-desc">
+              ลากการ์ดสิ่งมีชีวิตด้านล่างไปวางในช่อง (หรือคลิกการ์ดแล้วคลิกช่อง)
+              โดยหัวลูกศร <strong>→</strong> หมายถึง <em>"ถูกกินโดย / ถ่ายทอดพลังงานไปสู่"</em>
+            </p>
+          </div>
+          <div class="stat-chip">
+            <span>คะแนนปัจจุบัน:</span>
+            <strong id="sort-score">0</strong>
+          </div>
+        </div>
+
+        <div class="pool-section">
+          <div class="section-label">🎒 สิ่งมีชีวิตที่คุณเก็บมาได้</div>
+          <div id="card-pool" class="card-pool"></div>
+        </div>
+
+        <div class="slots-section">
+          <div class="section-label">🔗 ลำดับโซ่อาหาร (ผู้ผลิต → ผู้บริโภค)</div>
+          <div id="chain-slots" class="chain-slots"></div>
+        </div>
+
+        <div id="sort-feedback" class="feedback-box hidden"></div>
+
+        <div class="sorting-actions">
+          <button type="button" id="btn-clear-slots" class="btn btn-ghost">
+            🔄 ล้างช่องทั้งหมด
+          </button>
+          <button type="button" id="btn-check-chain" class="btn btn-primary">
+            ✅ ตรวจคำตอบ
+          </button>
+          <button type="button" id="btn-next-level" class="btn btn-success hidden">
+            ➡️ ไปด่านถัดไป
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. หน้าสรุปผลคะแนน ==================== -->
+    <section id="summary-screen" class="screen">
+      <div class="summary-card">
+        <div id="summary-emoji" class="summary-emoji">🏆</div>
+        <h2 id="summary-heading">ยอดเยี่ยมมาก! ผ่านครบทุกด่านแล้ว</h2>
+        <p id="summary-player-info" class="summary-player"></p>
+
+        <div class="summary-stats-grid">
+          <div class="summary-stat">
+            <span class="label">คะแนนรวม</span>
+            <strong id="sum-score">0</strong>
+          </div>
+          <div class="summary-stat">
+            <span class="label">ด่านที่ผ่าน</span>
+            <strong id="sum-levels">0 / 4</strong>
+          </div>
+          <div class="summary-stat">
+            <span class="label">ความแม่นยำ</span>
+            <strong id="sum-accuracy">100%</strong>
+          </div>
+          <div class="summary-stat">
+            <span class="label">เวลาที่ใช้</span>
+            <strong id="sum-time">00:00</strong>
+          </div>
+        </div>
+
+        <div id="sync-status-box" class="sync-status-box">
+          ⏳ กำลังบันทึกคะแนน...
+        </div>
+
+        <div class="summary-actions">
+          <button type="button" id="btn-retry-sync" class="btn btn-secondary hidden">
+            ☁️ ส่งคะแนนไป Google Sheets อีกครั้ง
+          </button>
+          <button type="button" id="btn-summary-leaderboard" class="btn btn-secondary">
+            🏆 ดูอันดับคะแนน
+          </button>
+          <button type="button" id="btn-play-again" class="btn btn-primary">
+            🔁 เล่นใหม่อีกครั้ง
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== Modal: กระดานคะแนน ==================== -->
+  <div id="leaderboard-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🏆 กระดานคะแนน (Leaderboard)</h3>
+        <button type="button" class="modal-close" data-close="leaderboard-modal">✕</button>
+      </div>
+      <div id="leaderboard-source-note" class="modal-note"></div>
+      <div class="table-wrap">
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>ชื่อ - นามสกุล</th>
+              <th>ชั้น</th>
+              <th>คะแนน</th>
+              <th>ด่าน</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body">
+            <tr>
+              <td colspan="5" class="empty-cell">กำลังโหลดข้อมูล...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal: ตั้งค่า Google Sheets ==================== -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚙️ ตั้งค่าการเชื่อมต่อ Google Sheets</h3>
+        <button type="button" class="modal-close" data-close="settings-modal">✕</button>
+      </div>
+      <p class="modal-note">
+        วางลิงก์ Web App URL จาก Google Apps Script เพื่อบันทึกคะแนนนักเรียนลง Google Sheets แบบออนไลน์
+        (หากเว้นว่าง ระบบจะบันทึกคะแนนไว้ในเครื่องเบราว์เซอร์นี้แทน)
+      </p>
+      <div class="form-group">
+        <label for="input-script-url">Google Apps Script Web App URL</label>
+        <input
+          type="url"
+          id="input-script-url"
+          placeholder="https://script.google.com/macros/s/.../exec"
+        />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btn-save-settings" class="btn btn-primary">
+          💾 บันทึกการตั้งค่า
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
