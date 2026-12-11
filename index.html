@@ -2,8 +2,13 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#16a34a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>นักสำรวจโซ่อาหารและสายใยอาหาร ป.5 | เกมผจญภัยวิทยาศาสตร์</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,10 +22,14 @@
     <!-- ==================== 1. หน้าเริ่มต้น ==================== -->
     <section id="start-screen" class="screen active">
       <div class="hero-card">
-        <div class="badge-pill">วิทยาศาสตร์ ป.5 • โซ่อาหาร &amp; สายใยอาหาร (5 ด่าน)</div>
+        <div class="top-badges">
+          <div class="badge-pill">วิทยาศาสตร์ ป.5 • โซ่อาหาร &amp; สายใยอาหาร (5 ด่าน)</div>
+          <div id="network-status-pill" class="net-pill online">🟢 ออนไลน์</div>
+        </div>
+
         <h1 class="game-title">🌿 นักสำรวจโซ่อาหาร</h1>
         <p class="game-subtitle">
-          ออกผจญภัยเก็บสิ่งมีชีวิต หลบศัตรูและตัวหลอก แล้วนำมาเรียงโซ่อาหาร เชื่อมสายใยอาหาร และตอบคำถามชวนคิด!
+          ออกผจญภัยเก็บสิ่งมีชีวิต หลบศัตรูและตัวหลอก เรียงโซ่อาหาร โยงสายใยอาหาร พร้อมแบบทดสอบก่อน-หลังเรียนและใบรายงานผล!
         </p>
 
         <div class="how-to-grid">
@@ -39,10 +48,10 @@
             </div>
           </div>
           <div class="how-item">
-            <span class="how-icon">🧠</span>
+            <span class="how-icon">📊</span>
             <div>
-              <strong>3. คำถามวิเคราะห์ &amp; บันทึกคะแนน</strong>
-              <p>ตอบคำถามโบนัสเรื่องประเภทผู้บริโภค/ผลกระทบ แล้วส่งคะแนนเข้า Google Sheets</p>
+              <strong>3. ประเมินผล &amp; แดชบอร์ดครู</strong>
+              <p>มีแบบทดสอบก่อน-หลังเล่น บันทึกสถิติรายด่านเข้า Google Sheets และพิมพ์รายงานผลได้</p>
             </div>
           </div>
         </div>
@@ -55,8 +64,24 @@
             </label>
             <label class="mode-option">
               <input type="radio" name="play-mode" value="team" />
-              <span>👥 โหมดทีม (แข่งเป็นกลุ่มในห้องเรียน)</span>
+              <span>👥 โหมดทีม (แข่งในห้องเรียน)</span>
             </label>
+            <label class="mode-option prepost-opt">
+              <input type="checkbox" id="chk-enable-prepost" checked />
+              <span>📝 ทำแบบทดสอบก่อน-หลังเรียน (3 ข้อ)</span>
+            </label>
+          </div>
+
+          <!-- ตัวเลือกรายชื่อประจำห้อง (ป้องกันการกรอกชื่อซ้ำ) -->
+          <div class="roster-row">
+            <div class="form-group">
+              <label for="roster-class-select">เลือกชั้น / ห้อง</label>
+              <select id="roster-class-select"></select>
+            </div>
+            <div class="form-group flex-2">
+              <label for="roster-student-select">เลือกรายชื่อจากห้อง (ป้องกันพิมพ์ชื่อซ้ำ)</label>
+              <select id="roster-student-select"></select>
+            </div>
           </div>
 
           <div class="form-row">
@@ -65,7 +90,7 @@
               <input
                 type="text"
                 id="student-name"
-                placeholder="เช่น ด.ช.รักเรียน วิทยาดี"
+                placeholder="เลือกจากรายชื่อด้านบน หรือพิมพ์ชื่อ-นามสกุล"
                 required
                 maxlength="60"
               />
@@ -109,16 +134,51 @@
             <button type="button" id="btn-open-leaderboard" class="btn btn-secondary">
               🏆 กระดานคะแนน
             </button>
+            <button type="button" id="btn-open-teacher" class="btn btn-purple">
+              📊 แดชบอร์ดครู
+            </button>
             <button type="button" id="btn-toggle-sound-start" class="btn btn-ghost">
               🔊 เสียง: เปิด
             </button>
-            <button type="button" id="btn-open-settings" class="btn btn-ghost" title="ตั้งค่า Google Sheets">
-              ⚙️ ตั้งค่า Sheets
+            <button type="button" id="btn-open-settings" class="btn btn-ghost" title="ตั้งค่า Sheets และรายชื่อ">
+              ⚙️ ตั้งค่า
             </button>
           </div>
         </form>
 
         <div id="sheets-connection-pill" class="connection-pill"></div>
+        <div id="offline-queue-pill" class="connection-pill hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 1.5 แบบทดสอบก่อน-หลังเรียน ==================== -->
+    <section id="assessment-screen" class="screen">
+      <div class="sorting-card">
+        <div class="sorting-header">
+          <div>
+            <span id="assess-badge" class="level-badge">📝 แบบทดสอบก่อนเรียน (Pre-test)</span>
+            <h2 id="assess-title">วัดความรู้ก่อนออกผจญภัย (3 ข้อ)</h2>
+            <p id="assess-desc" class="sort-desc">
+              เลือกคำตอบที่ถูกต้องที่สุด เพื่อเปรียบเทียบพัฒนาการก่อนและหลังเล่นเกมครับ
+            </p>
+          </div>
+          <div class="stat-chip">
+            <span>ข้อที่:</span>
+            <strong id="assess-progress">0/3</strong>
+          </div>
+        </div>
+
+        <div id="assess-questions-container" class="assess-list"></div>
+
+        <div id="assess-error" class="feedback-box error hidden">
+          ⚠️ กรุณาตอบคำถามให้ครบทั้ง 3 ข้อก่อนกดส่งนะครับ
+        </div>
+
+        <div class="sorting-actions">
+          <button type="button" id="btn-submit-assessment" class="btn btn-primary btn-lg">
+            ✅ ส่งคำตอบและไปต่อ
+          </button>
+        </div>
       </div>
     </section>
 
@@ -167,9 +227,11 @@
         </div>
 
         <div class="touch-controls" aria-label="ปุ่มควบคุมบนหน้าจอ">
-          <button type="button" id="ctrl-left" class="ctrl-btn">◀ ซ้าย</button>
+          <div class="dpad-left">
+            <button type="button" id="ctrl-left" class="ctrl-btn">◀ ซ้าย</button>
+            <button type="button" id="ctrl-right" class="ctrl-btn">ขวา ▶</button>
+          </div>
           <button type="button" id="ctrl-jump" class="ctrl-btn ctrl-jump">▲ กระโดด</button>
-          <button type="button" id="ctrl-right" class="ctrl-btn">ขวา ▶</button>
         </div>
       </div>
     </section>
@@ -208,7 +270,6 @@
 
         <div id="sort-feedback" class="feedback-box hidden"></div>
 
-        <!-- คำถามโบนัสวิเคราะห์ -->
         <div id="bonus-quiz-box" class="quiz-box hidden">
           <div class="quiz-badge">🧠 คำถามโบนัสชวนคิด (+50 คะแนน)</div>
           <p id="quiz-question" class="quiz-question"></p>
@@ -265,7 +326,6 @@
 
         <div id="web-feedback" class="feedback-box hidden"></div>
 
-        <!-- คำถามโบนัสสำหรับด่านสายใยอาหาร -->
         <div id="web-quiz-box" class="quiz-box hidden">
           <div class="quiz-badge">🧠 คำถามโบนัสสายใยอาหาร (+50 คะแนน)</div>
           <p id="web-quiz-question" class="quiz-question"></p>
@@ -281,18 +341,21 @@
             ✅ ตรวจสายใยอาหาร
           </button>
           <button type="button" id="btn-finish-web" class="btn btn-success hidden">
-            🏆 ดูสรุปผลคะแนน
+            📝 ทำแบบทดสอบหลังเรียน / ดูสรุปผล
           </button>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 5. หน้าสรุปผลคะแนน ==================== -->
+    <!-- ==================== 5. หน้ารายงานผลสำหรับนักเรียนและผู้ปกครอง ==================== -->
     <section id="summary-screen" class="screen">
-      <div class="summary-card">
+      <div class="summary-card report-card">
+        <div class="report-header-badge">📄 ใบรายงานผลการเรียนรู้ วิทยาศาสตร์ ป.5</div>
         <div id="summary-emoji" class="summary-emoji">🏆</div>
         <h2 id="summary-heading">ยอดเยี่ยมมาก! ผ่านครบทุกด่านแล้ว</h2>
         <p id="summary-player-info" class="summary-player"></p>
+
+        <div id="report-badges" class="earned-badges"></div>
 
         <div class="summary-stats-grid">
           <div class="summary-stat">
@@ -304,22 +367,46 @@
             <strong id="sum-levels">0 / 5</strong>
           </div>
           <div class="summary-stat">
-            <span class="label">ความแม่นยำ</span>
-            <strong id="sum-accuracy">100%</strong>
+            <span class="label">ก่อนเรียน → หลังเรียน</span>
+            <strong id="sum-prepost">-</strong>
           </div>
           <div class="summary-stat">
-            <span class="label">เวลาที่ใช้</span>
-            <strong id="sum-time">00:00</strong>
+            <span class="label">ความแม่นยำ / เวลา</span>
+            <strong id="sum-acc-time">100% • 00:00</strong>
           </div>
         </div>
 
-        <div id="sync-status-box" class="sync-status-box">
+        <!-- ตารางสรุปรายด่าน -->
+        <div class="report-section">
+          <h3>📋 สรุปผลการเล่นแยกรายด่าน</h3>
+          <div class="table-wrap">
+            <table class="leaderboard-table">
+              <thead>
+                <tr>
+                  <th>ด่าน</th>
+                  <th>สถานะ</th>
+                  <th>ตอบผิด (ครั้ง)</th>
+                  <th>เวลาที่ใช้</th>
+                </tr>
+              </thead>
+              <tbody id="report-level-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sync-status-box" class="sync-status-box no-print">
           ⏳ กำลังบันทึกคะแนน...
         </div>
 
-        <div class="summary-actions">
+        <div class="summary-actions no-print">
+          <button type="button" id="btn-print-report" class="btn btn-success">
+            🖨️ พิมพ์ / บันทึกรายงานผล
+          </button>
           <button type="button" id="btn-retry-sync" class="btn btn-secondary hidden">
             ☁️ ส่งคะแนนไป Google Sheets อีกครั้ง
+          </button>
+          <button type="button" id="btn-summary-teacher" class="btn btn-purple">
+            📊 แดชบอร์ดครู
           </button>
           <button type="button" id="btn-summary-leaderboard" class="btn btn-secondary">
             🏆 ดูอันดับคะแนน
@@ -333,7 +420,7 @@
   </div>
 
   <!-- ==================== Modal: กระดานคะแนน ==================== -->
-  <div id="leaderboard-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div id="leaderboard-modal" class="modal hidden no-print" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
         <h3>🏆 กระดานคะแนน (Leaderboard)</h3>
@@ -361,16 +448,68 @@
     </div>
   </div>
 
-  <!-- ==================== Modal: ตั้งค่า Google Sheets ==================== -->
-  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <!-- ==================== Modal: แดชบอร์ดครู ==================== -->
+  <div id="teacher-modal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3>📊 แดชบอร์ดวิเคราะห์ผลการเรียน (สำหรับครู)</h3>
+        <button type="button" class="modal-close" data-close="teacher-modal">✕</button>
+      </div>
+      <div class="teacher-toolbar">
+        <div id="teacher-source-note" class="modal-note" style="margin:0;"></div>
+        <select id="teacher-class-filter" class="filter-select">
+          <option value="ALL">ทุกห้องเรียน</option>
+        </select>
+      </div>
+
+      <div class="summary-stats-grid" style="margin-top:12px;">
+        <div class="summary-stat">
+          <span class="label">จำนวนผู้เล่น</span>
+          <strong id="t-count">0</strong>
+        </div>
+        <div class="summary-stat">
+          <span class="label">คะแนนเฉลี่ย</span>
+          <strong id="t-avg-score">0</strong>
+        </div>
+        <div class="summary-stat">
+          <span class="label">ก่อน → หลังเรียน (เฉลี่ย)</span>
+          <strong id="t-prepost">-</strong>
+        </div>
+        <div class="summary-stat">
+          <span class="label">ด่านที่พลาดบ่อยสุด</span>
+          <strong id="t-hardest">-</strong>
+        </div>
+      </div>
+
+      <div class="teacher-chart-box">
+        <h4>📉 จำนวนครั้งที่นักเรียนตอบผิดในแต่ละด่าน</h4>
+        <div id="teacher-level-bars" class="bar-list"></div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:14px;">
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>ชื่อ - นามสกุล</th>
+              <th>ชั้น</th>
+              <th>คะแนน</th>
+              <th>ก่อน→หลัง</th>
+              <th>ด่าน</th>
+            </tr>
+          </thead>
+          <tbody id="teacher-student-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal: ตั้งค่า Google Sheets & รายชื่อ ==================== -->
+  <div id="settings-modal" class="modal hidden no-print" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>⚙️ ตั้งค่าการเชื่อมต่อ Google Sheets</h3>
+        <h3>⚙️ ตั้งค่า Google Sheets และรายชื่อห้องเรียน</h3>
         <button type="button" class="modal-close" data-close="settings-modal">✕</button>
       </div>
-      <p class="modal-note">
-        วางลิงก์ Web App URL จาก Google Apps Script เพื่อบันทึกคะแนนนักเรียนลง Google Sheets แบบออนไลน์
-      </p>
       <div class="form-group">
         <label for="input-script-url">Google Apps Script Web App URL</label>
         <input
@@ -378,6 +517,11 @@
           id="input-script-url"
           placeholder="https://script.google.com/macros/s/.../exec"
         />
+      </div>
+      <div class="form-group" style="margin-top:14px;">
+        <label for="input-rosters">รายชื่อนักเรียนประจำห้อง (รูปแบบ JSON)</label>
+        <textarea id="input-rosters" rows="7" class="roster-textarea"></textarea>
+        <small style="color:#64748b;">แก้ไขชื่อห้องและรายชื่อนักเรียนเพื่อให้เด็กเลือกจาก Dropdown ได้ทันที</small>
       </div>
       <div class="modal-actions">
         <button type="button" id="btn-save-settings" class="btn btn-primary">
