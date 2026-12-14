@@ -72,25 +72,13 @@
             </label>
           </div>
 
-          <!-- ตัวเลือกรายชื่อประจำห้อง (ป้องกันการกรอกชื่อซ้ำ) -->
-          <div class="roster-row">
-            <div class="form-group">
-              <label for="roster-class-select">เลือกชั้น / ห้อง</label>
-              <select id="roster-class-select"></select>
-            </div>
-            <div class="form-group flex-2">
-              <label for="roster-student-select">เลือกรายชื่อจากห้อง (ป้องกันพิมพ์ชื่อซ้ำ)</label>
-              <select id="roster-student-select"></select>
-            </div>
-          </div>
-
           <div class="form-row">
             <div class="form-group flex-2">
               <label for="student-name" id="label-student-name">ชื่อ - นามสกุล <span class="req">*</span></label>
               <input
                 type="text"
                 id="student-name"
-                placeholder="เลือกจากรายชื่อด้านบน หรือพิมพ์ชื่อ-นามสกุล"
+                placeholder="เช่น ด.ช.รักเรียน วิทยาดี"
                 required
                 maxlength="60"
               />
@@ -549,11 +537,11 @@
     </div>
   </div>
 
-  <!-- ==================== Modal: ตั้งค่า Google Sheets & รายชื่อ ==================== -->
+  <!-- ==================== Modal: ตั้งค่า Google Sheets ==================== -->
   <div id="settings-modal" class="modal hidden no-print" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>⚙️ ตั้งค่า Google Sheets และรายชื่อห้องเรียน</h3>
+        <h3>⚙️ ตั้งค่าการเชื่อมต่อ Google Sheets</h3>
         <button type="button" class="modal-close" data-close="settings-modal">✕</button>
       </div>
       <div class="form-group">
@@ -563,11 +551,6 @@
           id="input-script-url"
           placeholder="https://script.google.com/macros/s/.../exec"
         />
-      </div>
-      <div class="form-group" style="margin-top:14px;">
-        <label for="input-rosters">รายชื่อนักเรียนประจำห้อง (รูปแบบ JSON)</label>
-        <textarea id="input-rosters" rows="7" class="roster-textarea"></textarea>
-        <small style="color:#64748b;">แก้ไขชื่อห้องและรายชื่อนักเรียนเพื่อให้เด็กเลือกจาก Dropdown ได้ทันที</small>
       </div>
       <div class="modal-actions">
         <button type="button" id="btn-save-settings" class="btn btn-primary">
