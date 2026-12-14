@@ -5,6 +5,8 @@
   const STORAGE_SCORES_KEY = "foodchain_local_scores";
   const STORAGE_QUEUE_KEY = "foodchain_offline_queue";
   const STORAGE_ROSTER_KEY = "foodchain_rosters";
+  const STORAGE_DEX_KEY = "foodchain_unlocked_dex";
+  const STORAGE_AVATAR_KEY = "foodchain_avatar";
 
   // ==================== Pre-test / Post-test Questions ====================
   const ASSESSMENT_QUESTIONS = [
@@ -132,8 +134,11 @@
     webUserLinks: [],
     webWrongSet: new Set(),
 
-    // Teacher dashboard cache
-    teacherRows: []
+    // Teacher dashboard & leaderboard cache
+    teacherRows: [],
+    leaderboardRows: [],
+    selectedAvatarId: localStorage.getItem(STORAGE_AVATAR_KEY) || "ranger",
+    dexFilter: "ALL"
   };
 
   // ==================== DOM References ====================
@@ -162,6 +167,8 @@
     networkStatusPill: document.getElementById("network-status-pill"),
     btnSoundStart: document.getElementById("btn-toggle-sound-start"),
     btnSoundHud: document.getElementById("btn-toggle-sound-hud"),
+    avatarPicker: document.getElementById("avatar-picker"),
+    btnOpenDex: document.getElementById("btn-open-dex"),
 
     assessBadge: document.getElementById("assess-badge"),
     assessTitle: document.getElementById("assess-title"),
@@ -232,6 +239,13 @@
     leaderboardModal: document.getElementById("leaderboard-modal"),
     leaderboardBody: document.getElementById("leaderboard-body"),
     leaderboardSourceNote: document.getElementById("leaderboard-source-note"),
+    leaderboardClassFilter: document.getElementById("leaderboard-class-filter"),
+
+    dexModal: document.getElementById("dex-modal"),
+    dexProgressText: document.getElementById("dex-progress-text"),
+    dexProgressPct: document.getElementById("dex-progress-pct"),
+    dexProgressFill: document.getElementById("dex-progress-fill"),
+    dexGrid: document.getElementById("dex-grid"),
 
     teacherModal: document.getElementById("teacher-modal"),
     teacherSourceNote: document.getElementById("teacher-source-note"),
@@ -686,10 +700,15 @@
         if (state.collectedIds.has(org.id)) continue;
         if (Math.hypot(cx - org.x, cy - org.y) < 42) {
           state.collectedIds.add(org.id);
+          const isNewDex = unlockOrganismInDex(org.id);
           state.score += 50;
           SFX.collect();
           updateAdventureHud();
-          showToast(`เก็บ ${org.emoji} ${org.name} ได้แล้ว! (+50 คะแนน)`);
+          showToast(
+            isNewDex
+              ? `📖 ปลดล็อกสมุดภาพใหม่: ${org.emoji} ${org.name}! (+50)`
+              : `เก็บ ${org.emoji} ${org.name} ได้แล้ว! (+50 คะแนน)`
+          );
 
           if (state.collectedIds.size === level.organisms.length) {
             state.transitioning = true;
@@ -812,27 +831,73 @@
     ctx.restore();
   }
 
+  function getSelectedAvatar() {
+    const list = window.PLAYER_AVATARS || [];
+    return list.find((a) => a.id === state.selectedAvatarId) || list[0] || {
+      shirt: "#16a34a", pants: "#1e3a8a", hat: "#b45309", accent: null
+    };
+  }
+
   function drawExplorer(p) {
+    const av = getSelectedAvatar();
     const cx = p.x + p.w / 2;
     ctx.save();
     ctx.translate(cx, p.y);
     const legSwing = p.vx !== 0 && p.onGround ? Math.sin(p.walkPhase) * 5 : 0;
-    ctx.fillStyle = "#1e3a8a";
+
+    // Hero cape behind body
+    if (av.accent === "cape") {
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.moveTo(-p.facing * 6, 17);
+      ctx.lineTo(-p.facing * 20, 38);
+      ctx.lineTo(-p.facing * 2, 36);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Legs
+    ctx.fillStyle = av.pants;
     ctx.fillRect(-10, 34, 7, 14 + legSwing * 0.4);
     ctx.fillRect(3, 34, 7, 14 - legSwing * 0.4);
-    ctx.fillStyle = "#16a34a";
+
+    // Shirt / Coat
+    ctx.fillStyle = av.shirt;
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = av.shirt === "#f8fafc" ? 1.5 : 0;
     ctx.beginPath();
     ctx.roundRect(-13, 16, 26, 20, 6);
     ctx.fill();
+    if (av.shirt === "#f8fafc") ctx.stroke();
+
+    // Head
     ctx.fillStyle = "#fde68a";
     ctx.beginPath();
     ctx.arc(0, 10, 12, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#b45309";
-    ctx.fillRect(-15, 0, 30, 5);
-    ctx.beginPath();
-    ctx.roundRect(-10, -8, 20, 9, 4);
-    ctx.fill();
+
+    // Hat
+    ctx.fillStyle = av.hat;
+    if (av.accent === "straw") {
+      ctx.fillRect(-19, 0, 38, 5);
+      ctx.beginPath();
+      ctx.roundRect(-11, -8, 22, 9, 4);
+      ctx.fill();
+    } else {
+      ctx.fillRect(-15, 0, 30, 5);
+      ctx.beginPath();
+      ctx.roundRect(-10, -8, 20, 9, 4);
+      ctx.fill();
+    }
+
+    // Eye / Glasses
+    if (av.accent === "glasses") {
+      ctx.strokeStyle = "#0284c7";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.facing * 4, 10, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.fillStyle = "#0f172a";
     ctx.beginPath();
     ctx.arc(p.facing * 4, 10, 2.2, 0, Math.PI * 2);
@@ -1356,22 +1421,141 @@
     return { source: "local", rows: localList };
   }
 
+  // ==================== Collection Book (Dex) & Avatar Picker ====================
+  function getUnlockedDexSet() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(STORAGE_DEX_KEY) || "[]"));
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function unlockOrganismInDex(orgId) {
+    const set = getUnlockedDexSet();
+    if (set.has(orgId)) return false;
+    set.add(orgId);
+    try {
+      localStorage.setItem(STORAGE_DEX_KEY, JSON.stringify(Array.from(set)));
+    } catch (_) {}
+    updateDexButtonLabel();
+    return true;
+  }
+
+  function updateDexButtonLabel() {
+    const total = (window.ORGANISM_DEX || []).length;
+    const count = getUnlockedDexSet().size;
+    if (els.btnOpenDex) {
+      els.btnOpenDex.textContent = `📖 สมุดภาพ (${count}/${total})`;
+    }
+  }
+
+  function renderAvatarPicker() {
+    if (!els.avatarPicker || !window.PLAYER_AVATARS) return;
+    els.avatarPicker.innerHTML = "";
+    window.PLAYER_AVATARS.forEach((av) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "avatar-card" + (state.selectedAvatarId === av.id ? " selected" : "");
+      btn.innerHTML = `<span class="av-emoji">${av.emoji}</span><span class="av-name">${av.name}</span>`;
+      btn.addEventListener("click", () => {
+        state.selectedAvatarId = av.id;
+        localStorage.setItem(STORAGE_AVATAR_KEY, av.id);
+        renderAvatarPicker();
+      });
+      els.avatarPicker.appendChild(btn);
+    });
+  }
+
+  function openDexModal() {
+    els.dexModal.classList.remove("hidden");
+    renderDexGrid();
+  }
+
+  function renderDexGrid() {
+    const dex = window.ORGANISM_DEX || [];
+    const unlocked = getUnlockedDexSet();
+    const total = dex.length;
+    const count = dex.filter((d) => unlocked.has(d.id)).length;
+    const pct = total ? Math.round((count / total) * 100) : 0;
+
+    els.dexProgressText.textContent = `ปลดล็อกแล้ว ${count} / ${total} ชนิด`;
+    els.dexProgressPct.textContent = `${pct}%`;
+    els.dexProgressFill.style.width = `${pct}%`;
+
+    const filtered = state.dexFilter === "ALL" ? dex : dex.filter((d) => d.category === state.dexFilter);
+    els.dexGrid.innerHTML = "";
+
+    filtered.forEach((item) => {
+      const isOpen = unlocked.has(item.id);
+      const card = document.createElement("div");
+      card.className = "dex-card " + (isOpen ? "unlocked" : "locked");
+
+      if (isOpen) {
+        card.innerHTML = `
+          <div class="dex-card-head">
+            <span class="dex-card-emoji">${item.emoji}</span>
+            <div>
+              <div class="dex-card-name">${escapeHtml(item.name)}</div>
+              <span class="dex-role-tag">${escapeHtml(item.category)}</span>
+            </div>
+          </div>
+          <p class="dex-card-meta"><strong>ถิ่นที่อยู่:</strong> ${escapeHtml(item.habitat)}</p>
+          <p class="dex-card-meta"><strong>อาหาร:</strong> ${escapeHtml(item.diet)}</p>
+          <p class="dex-card-fact">💡 ${escapeHtml(item.fact)}</p>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="dex-card-head">
+            <span class="dex-card-emoji">❓</span>
+            <div>
+              <div class="dex-card-name">ยังไม่ค้นพบ</div>
+              <span class="dex-role-tag">${escapeHtml(item.category)}</span>
+            </div>
+          </div>
+          <p class="dex-card-meta">ออกผจญภัยเก็บสิ่งมีชีวิตในระบบนิเวศ (${escapeHtml(item.habitat)}) เพื่อปลดล็อกการ์ดนี้!</p>
+        `;
+      }
+      els.dexGrid.appendChild(card);
+    });
+  }
+
   async function openLeaderboard() {
     els.leaderboardModal.classList.remove("hidden");
     els.leaderboardBody.innerHTML = '<tr><td colspan="5" class="empty-cell">กำลังโหลด...</td></tr>';
     const { source, rows } = await fetchAllScores();
+    state.leaderboardRows = rows;
     els.leaderboardSourceNote.textContent =
       source === "sheets" ? "ข้อมูลอันดับจาก Google Sheets" : "แสดงคะแนนที่บันทึกในเครื่องเบราว์เซอร์นี้";
 
+    const classes = Array.from(new Set(rows.map((r) => r.classroom).filter(Boolean))).sort();
+    els.leaderboardClassFilter.innerHTML = '<option value="ALL">ทุกห้องเรียน</option>';
+    classes.forEach((cls) => {
+      const opt = document.createElement("option");
+      opt.value = cls;
+      opt.textContent = cls;
+      els.leaderboardClassFilter.appendChild(opt);
+    });
+
+    renderLeaderboardRows("ALL");
+  }
+
+  function renderLeaderboardRows(classFilter) {
+    const rows =
+      classFilter === "ALL"
+        ? state.leaderboardRows
+        : state.leaderboardRows.filter((r) => r.classroom === classFilter);
+
     if (!rows.length) {
-      els.leaderboardBody.innerHTML = '<tr><td colspan="5" class="empty-cell">ยังไม่มีข้อมูลคะแนน</td></tr>';
+      els.leaderboardBody.innerHTML = '<tr><td colspan="5" class="empty-cell">ยังไม่มีข้อมูลคะแนนในห้องนี้</td></tr>';
       return;
     }
     els.leaderboardBody.innerHTML = "";
+    const medals = ["🥇", "🥈", "🥉"];
     rows.slice(0, 20).forEach((row, i) => {
+      const rankLabel = i < 3 ? medals[i] : String(i + 1);
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td>${i + 1}</td>
+        <td>${rankLabel}</td>
         <td>${escapeHtml(row.name || "-")}</td>
         <td>${escapeHtml(row.classroom || "-")}</td>
         <td><strong>${Number(row.score || 0)}</strong></td>
@@ -1620,6 +1804,21 @@
   // Modals
   document.getElementById("btn-open-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-summary-leaderboard").addEventListener("click", openLeaderboard);
+  els.leaderboardClassFilter.addEventListener("change", () =>
+    renderLeaderboardRows(els.leaderboardClassFilter.value)
+  );
+
+  document.getElementById("btn-open-dex").addEventListener("click", openDexModal);
+  document.getElementById("btn-summary-dex").addEventListener("click", openDexModal);
+  document.querySelectorAll(".dex-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".dex-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      state.dexFilter = tab.dataset.cat;
+      renderDexGrid();
+    });
+  });
+
   document.getElementById("btn-open-teacher").addEventListener("click", openTeacherDashboard);
   document.getElementById("btn-summary-teacher").addEventListener("click", openTeacherDashboard);
   els.teacherClassFilter.addEventListener("change", () =>
@@ -1666,6 +1865,8 @@
 
   // Init
   populateRosterDropdowns();
+  renderAvatarPicker();
+  updateDexButtonLabel();
   updateConnectionPill();
   updateSoundButtons();
   updateNetworkAndQueueUI();
