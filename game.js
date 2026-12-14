@@ -4,7 +4,6 @@
   const STORAGE_URL_KEY = "foodchain_sheets_url";
   const STORAGE_SCORES_KEY = "foodchain_local_scores";
   const STORAGE_QUEUE_KEY = "foodchain_offline_queue";
-  const STORAGE_ROSTER_KEY = "foodchain_rosters";
   const STORAGE_DEX_KEY = "foodchain_unlocked_dex";
   const STORAGE_AVATAR_KEY = "foodchain_avatar";
 
@@ -153,8 +152,6 @@
 
   const els = {
     playerForm: document.getElementById("player-form"),
-    rosterClassSelect: document.getElementById("roster-class-select"),
-    rosterStudentSelect: document.getElementById("roster-student-select"),
     studentName: document.getElementById("student-name"),
     labelStudentName: document.getElementById("label-student-name"),
     teamNameGroup: document.getElementById("team-name-group"),
@@ -259,63 +256,16 @@
 
     settingsModal: document.getElementById("settings-modal"),
     inputScriptUrl: document.getElementById("input-script-url"),
-    inputRosters: document.getElementById("input-rosters"),
     btnSaveSettings: document.getElementById("btn-save-settings")
   };
 
   const ctx = els.canvas.getContext("2d");
 
-  // ==================== Config, Rosters & Network Helpers ====================
+  // ==================== Config & Network Helpers ====================
   function getScriptUrl() {
     const saved = localStorage.getItem(STORAGE_URL_KEY);
     if (saved && saved.trim()) return saved.trim();
     return (window.GAME_CONFIG.APPS_SCRIPT_URL || "").trim();
-  }
-
-  function getRosters() {
-    try {
-      const saved = localStorage.getItem(STORAGE_ROSTER_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (_) {}
-    return window.GAME_CONFIG.CLASS_ROSTERS || {};
-  }
-
-  function populateRosterDropdowns() {
-    const rosters = getRosters();
-    const rooms = Object.keys(rosters);
-
-    els.rosterClassSelect.innerHTML = "";
-    const defRoom = document.createElement("option");
-    defRoom.value = "";
-    defRoom.textContent = "-- เลือกห้อง หรือพิมพ์เอง --";
-    els.rosterClassSelect.appendChild(defRoom);
-
-    rooms.forEach((room) => {
-      const opt = document.createElement("option");
-      opt.value = room;
-      opt.textContent = room;
-      els.rosterClassSelect.appendChild(opt);
-    });
-
-    populateStudentSelect("");
-  }
-
-  function populateStudentSelect(room) {
-    const rosters = getRosters();
-    const list = room && Array.isArray(rosters[room]) ? rosters[room] : [];
-
-    els.rosterStudentSelect.innerHTML = "";
-    const customOpt = document.createElement("option");
-    customOpt.value = "";
-    customOpt.textContent = list.length ? "-- เลือกชื่อนักเรียน (หรือพิมพ์เอง) --" : "-- พิมพ์ชื่อเองด้านล่าง --";
-    els.rosterStudentSelect.appendChild(customOpt);
-
-    list.forEach((st) => {
-      const opt = document.createElement("option");
-      opt.value = JSON.stringify(st);
-      opt.textContent = `เลขที่ ${st.no} — ${st.name}`;
-      els.rosterStudentSelect.appendChild(opt);
-    });
   }
 
   function updateNetworkAndQueueUI() {
@@ -1664,23 +1614,6 @@
   }
 
   // ==================== Event Bindings ====================
-  els.rosterClassSelect.addEventListener("change", () => {
-    const room = els.rosterClassSelect.value;
-    if (room) els.studentClass.value = room;
-    populateStudentSelect(room);
-  });
-
-  els.rosterStudentSelect.addEventListener("change", () => {
-    const val = els.rosterStudentSelect.value;
-    if (!val) return;
-    try {
-      const st = JSON.parse(val);
-      els.studentName.value = st.name || "";
-      els.studentNo.value = st.no || "";
-      if (els.rosterClassSelect.value) els.studentClass.value = els.rosterClassSelect.value;
-    } catch (_) {}
-  });
-
   document.querySelectorAll('input[name="play-mode"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       const isTeam = radio.value === "team" && radio.checked;
@@ -1827,19 +1760,11 @@
 
   document.getElementById("btn-open-settings").addEventListener("click", () => {
     els.inputScriptUrl.value = getScriptUrl();
-    els.inputRosters.value = JSON.stringify(getRosters(), null, 2);
     els.settingsModal.classList.remove("hidden");
   });
 
   els.btnSaveSettings.addEventListener("click", () => {
     localStorage.setItem(STORAGE_URL_KEY, els.inputScriptUrl.value.trim());
-    try {
-      const parsed = JSON.parse(els.inputRosters.value);
-      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(parsed));
-      populateRosterDropdowns();
-    } catch (_) {
-      alert("รูปแบบ JSON ของรายชื่อห้องเรียนไม่ถูกต้อง ระบบจะคงรายชื่อเดิมไว้ครับ");
-    }
     updateConnectionPill();
     els.settingsModal.classList.add("hidden");
   });
@@ -1864,7 +1789,6 @@
   }
 
   // Init
-  populateRosterDropdowns();
   renderAvatarPicker();
   updateDexButtonLabel();
   updateConnectionPill();
