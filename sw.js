@@ -1,4 +1,4 @@
-const CACHE_NAME = "food-chain-p5-v3";
+const CACHE_NAME = "food-chain-p5-v4";
 const ASSETS = [
   "./",
   "./index.html",
