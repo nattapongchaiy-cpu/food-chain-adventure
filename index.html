@@ -127,9 +127,18 @@
             </div>
           </div>
 
+          <!-- เลือกตัวละครนักสำรวจ -->
+          <div class="avatar-section">
+            <div class="avatar-label">🎨 เลือกตัวละครนักสำรวจของคุณ:</div>
+            <div id="avatar-picker" class="avatar-picker"></div>
+          </div>
+
           <div class="start-actions">
             <button type="submit" class="btn btn-primary btn-lg">
               🚀 เริ่มผจญภัย (5 ด่าน)
+            </button>
+            <button type="button" id="btn-open-dex" class="btn btn-amber">
+              📖 สมุดภาพ (0/20)
             </button>
             <button type="button" id="btn-open-leaderboard" class="btn btn-secondary">
               🏆 กระดานคะแนน
@@ -408,6 +417,9 @@
           <button type="button" id="btn-summary-teacher" class="btn btn-purple">
             📊 แดชบอร์ดครู
           </button>
+          <button type="button" id="btn-summary-dex" class="btn btn-amber">
+            📖 สมุดภาพสิ่งมีชีวิต
+          </button>
           <button type="button" id="btn-summary-leaderboard" class="btn btn-secondary">
             🏆 ดูอันดับคะแนน
           </button>
@@ -426,7 +438,12 @@
         <h3>🏆 กระดานคะแนน (Leaderboard)</h3>
         <button type="button" class="modal-close" data-close="leaderboard-modal">✕</button>
       </div>
-      <div id="leaderboard-source-note" class="modal-note"></div>
+      <div class="teacher-toolbar" style="margin-bottom:12px;">
+        <div id="leaderboard-source-note" class="modal-note" style="margin:0;"></div>
+        <select id="leaderboard-class-filter" class="filter-select">
+          <option value="ALL">ทุกห้องเรียน</option>
+        </select>
+      </div>
       <div class="table-wrap">
         <table class="leaderboard-table">
           <thead>
@@ -500,6 +517,35 @@
           <tbody id="teacher-student-tbody"></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal: สมุดภาพสิ่งมีชีวิต (Collection Book) ==================== -->
+  <div id="dex-modal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3>📖 สมุดภาพสิ่งมีชีวิต (Collection Book)</h3>
+        <button type="button" class="modal-close" data-close="dex-modal">✕</button>
+      </div>
+      <p class="modal-note">
+        เก็บสิ่งมีชีวิตในแต่ละด่านเพื่อปลดล็อกการ์ดความรู้วิทยาศาสตร์ ป.5!
+      </p>
+      <div class="dex-progress-wrap">
+        <div class="dex-progress-top">
+          <span id="dex-progress-text">ปลดล็อกแล้ว 0 / 20 ชนิด</span>
+          <strong id="dex-progress-pct">0%</strong>
+        </div>
+        <div class="bar-track">
+          <div id="dex-progress-fill" class="dex-bar-fill" style="width:0%"></div>
+        </div>
+      </div>
+      <div id="dex-filter-tabs" class="dex-tabs">
+        <button type="button" class="dex-tab active" data-cat="ALL">ทั้งหมด</button>
+        <button type="button" class="dex-tab" data-cat="ผู้ผลิต">🌱 ผู้ผลิต</button>
+        <button type="button" class="dex-tab" data-cat="ผู้บริโภค">🐾 ผู้บริโภค</button>
+        <button type="button" class="dex-tab" data-cat="ผู้ย่อยสลาย">🍄 ผู้ย่อยสลาย</button>
+      </div>
+      <div id="dex-grid" class="dex-grid"></div>
     </div>
   </div>
 
