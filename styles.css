@@ -1134,3 +1134,184 @@ body {
     border: 2px solid #cbd5e1;
   }
 }
+
+
+/* ==================== Avatar Picker & Collection Book ==================== */
+.btn-amber {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.btn-amber:hover {
+  background: #b45309;
+}
+
+.avatar-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #86efac;
+}
+
+.avatar-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 8px;
+  color: #14532d;
+}
+
+.avatar-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.avatar-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 9px 12px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.2s, background-color 0.2s;
+  font-family: inherit;
+  text-align: left;
+}
+
+.avatar-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary);
+}
+
+.avatar-card.selected {
+  border-color: var(--primary);
+  background: #dcfce7;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.avatar-card .av-emoji {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.avatar-card .av-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.dex-progress-wrap {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.dex-progress-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  margin-bottom: 6px;
+}
+
+.dex-bar-fill {
+  background: linear-gradient(90deg, #16a34a, #0ea5e9);
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.dex-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.dex-tab {
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dex-tab.active {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.dex-card {
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dex-card.unlocked {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.dex-card.locked {
+  background: #f8fafc;
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+.dex-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dex-card-emoji {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.dex-card-name {
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.dex-role-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.dex-card-meta {
+  font-size: 0.8rem;
+  color: #334155;
+  margin: 0;
+}
+
+.dex-card-fact {
+  font-size: 0.8rem;
+  color: #475569;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 7px 9px;
+  margin: 2px 0 0;
+  border: 1px solid #e2e8f0;
+}
